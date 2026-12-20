@@ -62,7 +62,8 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
             layout.Fills,
             layout.Luma,
             layout.PrimaryLuma,
-            walls);
+            walls,
+            LightResolution.Scale);
         if (walls.Count == 0)
         {
             return;

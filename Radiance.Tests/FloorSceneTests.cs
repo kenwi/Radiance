@@ -76,11 +76,22 @@ public class FloorSceneTests
         var walls = new List<(int X, int Y)>();
         FloorTiles.CollectWalls(32, 16, 16, [515, 605], luma, 137.75f, walls);
         Assert.Equal([(23, 2), (7, 18)], walls);
+
+        walls.Clear();
+        FloorTiles.CollectWalls(32, 16, 16, [515, 605], luma, 137.75f, walls, lightScale: 2);
+        Assert.Contains((22, 2), walls);
+        Assert.Contains((23, 2), walls);
+        Assert.Contains((22, 3), walls);
+        Assert.Contains((23, 3), walls);
+        Assert.Contains((6, 18), walls);
+        Assert.Contains((7, 19), walls);
+        Assert.DoesNotContain((21, 2), walls);
     }
 
     [Fact]
     public void Floor_scene_has_no_wall_strokes_and_still_takes_a_light()
     {
+        LightResolution.Reset();
         string? path = DungeonScene.FindTmx();
         Assert.NotNull(path);
         string xml = File.ReadAllText(path);

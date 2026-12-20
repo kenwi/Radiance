@@ -7,8 +7,11 @@ block. `G` selects the CPU or the GPU pass. Page Up and Page Down cycle the ligh
 the dungeon, the floor, and a stress grid at half the field resolution. The dungeon is
 Dungeon1: its tiles are the ground, and its walls and torches are that scene's own strokes.
 The floor is only the plain floor tiles. Each pixel of a 16 by 16 tile is one
-lighting cell. Pixels darker than that floor are walls, and neighboring tiles
-alternate across the whole field. The HUD
+texture cell, and that texture stays put. `R` cycles the light grid through the
+full texture, half of it, and a quarter of it. The light texture is stretched
+over the same field. A wall fills the whole light cell it touches, so it gets
+thicker as the light grid gets coarser. Pixels darker than the plain floor are
+walls, and neighboring tiles alternate across the field. The HUD
 shows solve time and frame time on every scene.
 
 ## Run
@@ -37,6 +40,7 @@ Pull requests and pushes to `main` restore the solution, build it, run `dotnet t
 - `M` toggles a light that sits on the pointer and uses the current intensity.
 - `Z` undoes the last stroke. `C` clears the field.
 - `G` switches the lighting pass. The test starts on the GPU pass, because the template draws with raylib on the GPU.
+- `R` cycles the light grid: full, half, then a quarter of the texture grid. The texture stays the same size.
 - Solve time and frame time are drawn for whichever pass is running.
 - `F` toggles fullscreen. `Esc` quits.
 

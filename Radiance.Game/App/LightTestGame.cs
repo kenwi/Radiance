@@ -38,6 +38,8 @@ public sealed class LightTestGame : GameBase
 
     Rgb[] _emission = [];
     byte[] _opaque = [];
+    Rgb[] _lightEmission = [];
+    byte[] _lightOpaque = [];
     Rgb[] _fluence = [];
     LightSolver _solver = LightSolver.Gpu;
     int _scene;
@@ -152,6 +154,14 @@ public sealed class LightTestGame : GameBase
         if (Raylib.IsKeyPressed(KeyboardKey.G))
         {
             _solver = _solver == LightSolver.Gpu ? LightSolver.Cpu : LightSolver.Gpu;
+            Editor.Touch();
+        }
+
+        if (Raylib.IsKeyPressed(KeyboardKey.R))
+        {
+            LightResolution.Cycle();
+            Editor.ResetToSeed();
+            SceneList.All[_scene].Seed(Editor);
             Editor.Touch();
         }
 
@@ -290,8 +300,8 @@ public sealed class LightTestGame : GameBase
 
     void Solve(Vector2 world)
     {
-        int cells = Editor.Cells;
-        EnsureBuffers(cells);
+        int gameCells = Editor.Cells;
+        EnsureGame(gameCells);
         Editor.Rasterize(_emission, _opaque);
         if (_pointerLight)
         {
@@ -299,28 +309,31 @@ public sealed class LightTestGame : GameBase
             PointerLight.Apply(
                 _emission,
                 _opaque,
-                cells,
+                gameCells,
                 (int)MathF.Floor(world.X),
                 (int)MathF.Floor(world.Y),
                 Editor.LightColor * scale);
         }
 
+        int lightCells = LightResolution.Cells(gameCells);
+        EnsureLight(lightCells);
+        LightResolution.Downsample(_emission, _opaque, gameCells, _lightEmission, _lightOpaque, lightCells);
         if (UseGpu)
         {
-            _gpu.Upload(_emission, _opaque);
+            _gpu.Upload(_lightEmission, _lightOpaque);
             _gpuPending = true;
         }
         else
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            SolidAngle.Solve(_emission, _opaque, _fluence);
+            SolidAngle.Solve(_lightEmission, _lightOpaque, _fluence);
             _solveMs = watch.Elapsed.TotalMilliseconds;
-            _view.Upload(_fluence, _opaque, _emission);
+            _view.Upload(_fluence, _lightOpaque, _lightEmission);
             _gpuPending = false;
         }
     }
 
-    void EnsureBuffers(int cells)
+    void EnsureGame(int cells)
     {
         int count = cells * cells;
         if (_emission.Length == count)
@@ -330,6 +343,18 @@ public sealed class LightTestGame : GameBase
 
         _emission = new Rgb[count];
         _opaque = new byte[count];
+    }
+
+    void EnsureLight(int cells)
+    {
+        int count = cells * cells;
+        if (_fluence.Length == count)
+        {
+            return;
+        }
+
+        _lightEmission = new Rgb[count];
+        _lightOpaque = new byte[count];
         _fluence = new Rgb[count];
     }
 
@@ -466,7 +491,8 @@ public sealed class LightTestGame : GameBase
         Raylib.DrawText($"M pointer light  {pointer}", x, y + 222, 16, body);
         Raylib.DrawText($"solve {_solveMs:0.00} ms", x, y + 248, 18, body);
         Raylib.DrawText($"frame {_frameMs:0.00} ms", x, y + 272, 18, body);
-        Raylib.DrawText($"{Editor.Cells} cells", x, y + 296, 16, dim);
+        int lightCells = LightResolution.Cells(Editor.Cells);
+        Raylib.DrawText($"R light {LightResolution.Label}   {lightCells} light   {Editor.Cells} texture", x, y + 296, 16, dim);
         _ = screenWidth;
     }
 

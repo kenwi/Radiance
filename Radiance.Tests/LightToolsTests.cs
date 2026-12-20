@@ -139,6 +139,53 @@ public class LightToolsTests
     }
 
     [Fact]
+    public void Light_grid_cycles_half_and_quarter_and_keeps_the_texture()
+    {
+        try
+        {
+            LightResolution.Reset();
+            Assert.Equal(1, LightResolution.Scale);
+            Assert.Equal(64, LightResolution.Cells(64));
+
+            LightResolution.Cycle();
+            Assert.Equal(2, LightResolution.Scale);
+            Assert.Equal("1/2", LightResolution.Label);
+            Assert.Equal(32, LightResolution.Cells(64));
+
+            LightResolution.Cycle();
+            Assert.Equal(4, LightResolution.Scale);
+            Assert.Equal("1/4", LightResolution.Label);
+            Assert.Equal(16, LightResolution.Cells(64));
+
+            LightResolution.Cycle();
+            Assert.Equal(1, LightResolution.Scale);
+        }
+        finally
+        {
+            LightResolution.Reset();
+        }
+    }
+
+    [Fact]
+    public void A_coarse_light_cell_is_a_wall_when_any_texture_cell_is()
+    {
+        const int game = 4;
+        var emission = new Rgb[game * game];
+        var opaque = new byte[game * game];
+        opaque[1 * game + 0] = 1;
+        emission[2 * game + 2] = new Rgb(0.4f, 0.2f, 0f);
+        emission[1 * game + 1] = new Rgb(1f, 0f, 0f);
+        var lightEmission = new Rgb[4];
+        var lightOpaque = new byte[4];
+        LightResolution.Downsample(emission, opaque, game, lightEmission, lightOpaque, 2);
+
+        Assert.Equal(1, lightOpaque[0 * 2 + 0]);
+        Assert.Equal(0f, lightEmission[0].R);
+        Assert.Equal(0, lightOpaque[1 * 2 + 1]);
+        Assert.InRange(lightEmission[1 * 2 + 1].R, 0.4f - 1e-4f, 0.4f + 1e-4f);
+    }
+
+    [Fact]
     public void An_unlit_wall_is_black_and_a_lit_wall_shows()
     {
         Color dark = FieldView.Shade(default, opaque: true, default);

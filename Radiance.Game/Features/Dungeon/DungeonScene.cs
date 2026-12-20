@@ -123,6 +123,7 @@ public sealed class DungeonScene : IScene, ITileGround, IDisposable
             lights.Add((_map.GridX(x), _map.GridY(y), PaintKind.Light, Torch));
         }
 
+        LightResolution.Thicken(walls, editor.Cells, LightResolution.Scale);
         editor.SetBase(walls, lights);
     }
 
