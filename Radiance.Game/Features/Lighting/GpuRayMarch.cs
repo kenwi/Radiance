@@ -13,8 +13,8 @@ public sealed class GpuRayMarch : IDisposable
 {
     public const int MaxLights = 64;
 
-    /// <summary>Largest grid the march can cross. Half of 1280x720 is 344 and fits.</summary>
-    public const int MaxCells = 768;
+    /// <summary>Largest grid the march can cross. The light cycle tops out at 2048.</summary>
+    public const int MaxCells = 2048;
 
     const int MaxSteps = MaxCells * 2;
 

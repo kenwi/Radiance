@@ -160,8 +160,6 @@ public sealed class LightTestGame : GameBase
         if (Raylib.IsKeyPressed(KeyboardKey.R))
         {
             LightResolution.Cycle();
-            Editor.ResetToSeed();
-            SceneList.All[_scene].Seed(Editor);
             Editor.Touch();
         }
 
@@ -315,9 +313,9 @@ public sealed class LightTestGame : GameBase
                 Editor.LightColor * scale);
         }
 
-        int lightCells = LightResolution.Cells(gameCells);
+        int lightCells = LightResolution.Cells;
         EnsureLight(lightCells);
-        LightResolution.Downsample(_emission, _opaque, gameCells, _lightEmission, _lightOpaque, lightCells);
+        LightResolution.Resample(_emission, _opaque, gameCells, _lightEmission, _lightOpaque, lightCells);
         if (UseGpu)
         {
             _gpu.Upload(_lightEmission, _lightOpaque);
@@ -491,8 +489,7 @@ public sealed class LightTestGame : GameBase
         Raylib.DrawText($"M pointer light  {pointer}", x, y + 222, 16, body);
         Raylib.DrawText($"solve {_solveMs:0.00} ms", x, y + 248, 18, body);
         Raylib.DrawText($"frame {_frameMs:0.00} ms", x, y + 272, 18, body);
-        int lightCells = LightResolution.Cells(Editor.Cells);
-        Raylib.DrawText($"R light {LightResolution.Label}   {lightCells} light   {Editor.Cells} texture", x, y + 296, 16, dim);
+        Raylib.DrawText($"R light {LightResolution.Cells}   {Editor.Cells} texture", x, y + 296, 16, dim);
         _ = screenWidth;
     }
 

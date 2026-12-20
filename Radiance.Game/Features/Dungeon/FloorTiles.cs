@@ -1,5 +1,3 @@
-using Radiance.Features.Lighting;
-
 namespace Radiance.Features.Dungeon;
 
 /// <summary>
@@ -64,15 +62,12 @@ public static class FloorTiles
         ReadOnlySpan<int> fills,
         IReadOnlyDictionary<int, float[]> lumaByGid,
         float floorLuma,
-        List<(int X, int Y)> walls,
-        int lightScale = 1)
+        List<(int X, int Y)> walls)
     {
         if (tileWidth <= 0 || tileHeight <= 0 || fills.Length == 0 || cells <= 0)
         {
             return;
         }
-
-        var seen = new HashSet<(int X, int Y)>();
 
         int tilesX = Math.Max(1, cells / tileWidth);
         int tilesY = Math.Max(1, cells / tileHeight);
@@ -100,7 +95,7 @@ public static class FloorTiles
 
                 if (IsDark(luma[index], floorLuma))
                 {
-                    LightResolution.Cover(x, y, cells, lightScale, seen, walls);
+                    walls.Add((x, y));
                 }
             }
         }
