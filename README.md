@@ -40,7 +40,7 @@ Pull requests and pushes to `main` restore the solution, build it, run `dotnet t
 - `M` toggles a light that sits on the pointer and uses the current intensity.
 - `Z` undoes the last stroke. `C` clears the field.
 - `G` switches the lighting pass. The test starts on the GPU pass, because the template draws with raylib on the GPU.
-- `R` doubles the light grid from 64 through 128, 256, 512 and 1024 up to 2048, then back to 64. The texture stays the same size.
+- `R` doubles the light grid from 64 through 128, 256, 512 and 1024 up to 2048, then back to 64. `Shift+R` steps the other way. The texture stays the same size.
 - Solve time and frame time are drawn for whichever pass is running.
 - `F` toggles fullscreen. `Esc` quits.
 

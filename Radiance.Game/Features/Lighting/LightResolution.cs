@@ -13,7 +13,12 @@ public static class LightResolution
 
     public static int Cells => Steps[Index];
 
-    public static void Cycle() => Index = (Index + 1) % Steps.Length;
+    public static void Cycle(int direction = 1)
+    {
+        int count = Steps.Length;
+        int step = direction < 0 ? -1 : 1;
+        Index = (Index + step + count) % count;
+    }
 
     public static void Reset() => Index = 0;
 
