@@ -2,6 +2,7 @@ using System.Numerics;
 using Radiance.Features.Editing;
 using Radiance.Features.Input;
 using Radiance.Features.Lighting;
+using Radiance.Features.Rendering;
 using Radiance.Features.Scenes;
 using Raylib_cs;
 using Xunit;
@@ -135,6 +136,24 @@ public class LightToolsTests
         Assert.Equal("dungeon", SceneList.All[SceneList.Dungeon].Name);
         Assert.Equal("stress", SceneList.All[SceneList.Stress].Name);
         SceneList.FillFloor(new NamedScene("floor"));
+    }
+
+    [Fact]
+    public void An_unlit_wall_is_black_and_a_lit_wall_shows()
+    {
+        Color dark = FieldView.Shade(default, opaque: true, default);
+        Assert.Equal(0, dark.R);
+        Assert.Equal(0, dark.G);
+        Assert.Equal(0, dark.B);
+
+        Color lit = FieldView.Shade(new Rgb(1f, 0.2f, 0f), opaque: true, default);
+        Assert.True(lit.R > lit.G);
+        Assert.True(lit.R > 0);
+
+        Color open = FieldView.Shade(default, opaque: false, default);
+        Assert.Equal(0, open.R);
+        Assert.Equal(0, open.G);
+        Assert.Equal(0, open.B);
     }
 
     [Fact]

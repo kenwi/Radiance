@@ -337,11 +337,7 @@ public sealed class GpuRayMarch : IDisposable
             vec2 cell = floor(fragTexCoord * cells);
             cell = min(cell, vec2(cells - 1.0));
             vec4 self = sampleCell(cell.x, cell.y);
-            if (self.a > 0.5 && self.r + self.g + self.b <= 0.001)
-            {
-                COLOR = vec4(WALL, 1.0);
-                return;
-            }
+            bool wall = self.a > 0.5 && self.r + self.g + self.b <= 0.001;
 
             vec3 sum = vec3(0.0);
             vec2 origin = cell + vec2(0.5);
@@ -365,7 +361,8 @@ public sealed class GpuRayMarch : IDisposable
                 sum += ink.rgb * cover(origin, lightCell);
             }
 
-            COLOR = vec4(clamp(tone(sum * EXPOSURE), 0.0, 1.0), 1.0);
+            vec3 light = clamp(tone(sum * EXPOSURE), 0.0, 1.0);
+            COLOR = vec4(wall ? WALL * light : light, 1.0);
         }
         """;
 
