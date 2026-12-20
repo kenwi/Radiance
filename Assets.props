@@ -20,7 +20,7 @@
     <!-- Shortcut files and AppleDouble sidecars are not game data, and their names
          are not served as static web assets. Leaving them in the preload list stops the page. -->
     <RayforgeAsset Include="$(RayforgeAssetsDir)**/*"
-                   Exclude="$(RayforgeAssetsDir)**/*.md;$(RayforgeAssetsDir)**/licenses/**;$(RayforgeAssetsDir)**/*.url;$(RayforgeAssetsDir)**/__MACOSX/**" />
+                   Exclude="$(RayforgeAssetsDir)**/*.md;$(RayforgeAssetsDir)**/licenses/**;$(RayforgeAssetsDir)**/*.url;$(RayforgeAssetsDir)**/__MACOSX/**;$(RayforgeAssetsDir)**/*.tmx" />
     <RayforgeAssetPath Include="@(RayforgeAsset->'assets/%(RecursiveDir)%(Filename)%(Extension)')" />
   </ItemGroup>
 

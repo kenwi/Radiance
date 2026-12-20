@@ -8,6 +8,7 @@ using Xunit;
 
 namespace Radiance.Tests;
 
+[Collection("SceneList")]
 public class LightToolsTests
 {
     [Fact]

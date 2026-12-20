@@ -1,4 +1,5 @@
 using Radiance.Features.Editing;
+using Radiance.Features.Input;
 
 namespace Radiance.Features.Scenes;
 
@@ -36,6 +37,8 @@ public static class SceneList
         ArgumentNullException.ThrowIfNull(scene);
         Scenes[1] = scene;
     }
+
+    public static SceneEditor[] CreateEditors() => CreateEditors(FieldFrame.HalfCells(1280, 720, 16f));
 
     public static SceneEditor[] CreateEditors(int stressCells)
     {

@@ -45,7 +45,7 @@ public sealed class FieldView : IDisposable
         Raylib.UpdateTexture(_texture, _pixels);
     }
 
-    public void Draw(FieldFrame frame)
+    public void Draw(FieldFrame frame, bool modulate = false)
     {
         if (!_ready)
         {
@@ -54,7 +54,16 @@ public sealed class FieldView : IDisposable
 
         var source = new Rectangle(0f, 0f, _cells, _cells);
         var dest = new Rectangle(frame.OriginX, frame.OriginY, frame.Size, frame.Size);
+        if (modulate)
+        {
+            Raylib.BeginBlendMode(BlendMode.Multiplied);
+        }
+
         Raylib.DrawTexturePro(_texture, source, dest, System.Numerics.Vector2.Zero, 0f, Color.White);
+        if (modulate)
+        {
+            Raylib.EndBlendMode();
+        }
     }
 
     public void Dispose() => Release();

@@ -4,8 +4,9 @@ A portable light test. The same game runs in a browser page and in a desktop win
 Walls and lights are painted into one grid, and both lighting passes read that grid.
 Each light adds the angle of its cell, and a wall on the way blocks it. A light does not
 block. `G` selects the CPU or the GPU pass. Page Up and Page Down cycle the light test,
-the floor, and a stress grid at half the field resolution. The HUD shows solve time and
-frame time on every scene.
+the floor, and a stress grid at half the field resolution. The floor is Dungeon1: its
+tiles are the ground, and its walls and torches are that scene's own strokes. The HUD
+shows solve time and frame time on every scene.
 
 ## Run
 
@@ -30,3 +31,4 @@ The web host prints a local URL. The desktop host opens a 1280x720 window.
 
 The square field is letterboxed inside the frame. The pointer is converted from the
 canvas into that field before a stroke is placed, including the web canvas scale.
+The brush, the intensity and both solvers are shared by every scene.

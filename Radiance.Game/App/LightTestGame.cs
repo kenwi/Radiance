@@ -1,4 +1,5 @@
 using System.Numerics;
+using Radiance.Features.Dungeon;
 using Radiance.Features.Editing;
 using Radiance.Features.Input;
 using Radiance.Features.Lighting;
@@ -14,6 +15,7 @@ namespace Radiance.App;
 /// on the way blocks it. Lights do not block. Page Up and Page Down switch scenes.
 /// The brush intensity is chosen before the stroke and stored in the cell both solvers read.
 /// M hangs a light on the pointer. Solve time and frame time stay on the HUD for every scene.
+/// The floor scene draws its tiles under that same field.
 /// </summary>
 public sealed class LightTestGame : GameBase
 {
@@ -218,6 +220,9 @@ public sealed class LightTestGame : GameBase
         Raylib.BeginDrawing();
         Raylib.ClearBackground(new Color(10, 12, 20, 255));
 
+        // The floor scene draws its tiles under the same field the brush and both solvers use.
+        FloorScene? floor = SceneList.All[_scene] as FloorScene;
+        bool modulate = floor?.DrawGround(frame) == true;
         if (UseGpu)
         {
             if (_gpuPending)
@@ -228,13 +233,14 @@ public sealed class LightTestGame : GameBase
                 _gpuPending = false;
             }
 
-            _gpu.Blit(frame);
+            _gpu.Blit(frame, modulate);
         }
         else
         {
-            _view.Draw(frame);
+            _view.Draw(frame, modulate);
         }
 
+        floor?.DrawDetail(frame);
         DrawGrid(frame);
         DrawPreview(frame);
         DrawHover(frame, world);
@@ -246,6 +252,14 @@ public sealed class LightTestGame : GameBase
 
     public override void Dispose()
     {
+        foreach (IScene scene in SceneList.All)
+        {
+            if (scene is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
+
         _gpu.Dispose();
         _view.Dispose();
         base.Dispose();

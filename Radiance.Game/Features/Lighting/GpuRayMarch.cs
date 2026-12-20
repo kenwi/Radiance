@@ -153,7 +153,7 @@ public sealed class GpuRayMarch : IDisposable
         Raylib.EndTextureMode();
     }
 
-    public void Blit(FieldFrame frame)
+    public void Blit(FieldFrame frame, bool modulate = false)
     {
         if (!_targetReady || _cells < 1)
         {
@@ -161,9 +161,19 @@ public sealed class GpuRayMarch : IDisposable
         }
 
         // Render textures are stored bottom-up. A negative height reads them top-down.
+        // Modulation applies only to this blit. The lighting pass above stays on the normal blend.
         var source = new Rectangle(0f, 0f, _cells, -_cells);
         var dest = new Rectangle(frame.OriginX, frame.OriginY, frame.Size, frame.Size);
+        if (modulate)
+        {
+            Raylib.BeginBlendMode(BlendMode.Multiplied);
+        }
+
         Raylib.DrawTexturePro(_target.Texture, source, dest, System.Numerics.Vector2.Zero, 0f, Color.White);
+        if (modulate)
+        {
+            Raylib.EndBlendMode();
+        }
     }
 
     public void Dispose()

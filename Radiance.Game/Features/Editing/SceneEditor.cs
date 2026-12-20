@@ -160,6 +160,36 @@ public sealed class SceneEditor
         Dirty = true;
     }
 
+    /// <summary>One finished stroke, already in grid cells. Used to seed a scene before anyone paints.</summary>
+    public void AddStroke(IReadOnlyList<(int X, int Y, PaintKind Kind, Rgb Color)> cells)
+    {
+        if (cells.Count == 0)
+        {
+            return;
+        }
+
+        var dabs = new List<Dab>(cells.Count);
+        float scale = Math.Clamp(Intensity, 0f, 1f);
+        foreach ((int x, int y, PaintKind kind, Rgb color) in cells)
+        {
+            if ((uint)x >= Cells || (uint)y >= Cells)
+            {
+                continue;
+            }
+
+            Rgb stored = kind == PaintKind.Light ? color * scale : default;
+            dabs.Add(new Dab(x, y, kind, stored));
+        }
+
+        if (dabs.Count == 0)
+        {
+            return;
+        }
+
+        _history.Add(new Stroke(dabs.ToArray()));
+        Dirty = true;
+    }
+
     public void Rasterize(Span<Rgb> emission, Span<byte> opaque)
     {
         emission.Clear();
