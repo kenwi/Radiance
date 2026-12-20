@@ -7,11 +7,18 @@ using Raylib_cs;
 namespace Radiance.Features.Dungeon;
 
 /// <summary>
-/// A field of floor tiles only. Walls, water and props stay on <see cref="DungeonScene"/>.
+/// A field of floor tiles only. Each tile covers <see cref="CellsPerTile"/> lighting cells,
+/// so the stone reads larger than the light grid. Walls, water and props stay on <see cref="DungeonScene"/>.
 /// The brush, the intensity, both solvers, the metrics and the pointer light stay on the game.
 /// </summary>
 public sealed class FloorScene : IScene, ITileGround, IDisposable
 {
+    /// <summary>
+    /// One floor tile covers this many lighting cells on each side. The light grid stays
+    /// at <see cref="SceneEditor.DefaultCells"/>; the tiles are larger than one cell.
+    /// </summary>
+    public const int CellsPerTile = 4;
+
     readonly DungeonMap _map;
     Texture2D _ground;
     int _sheetWidth;
@@ -121,14 +128,16 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
             }
 
             int cells = SceneEditor.DefaultCells;
+            int span = Math.Max(1, CellsPerTile);
+            int tiles = Math.Max(1, (cells + span - 1) / span);
             int tileWidth = sheet.TileWidth;
             int tileHeight = sheet.TileHeight;
-            _sheetWidth = cells * tileWidth;
-            _sheetHeight = cells * tileHeight;
+            _sheetWidth = tiles * tileWidth;
+            _sheetHeight = tiles * tileHeight;
             Image ground = Raylib.GenImageColor(_sheetWidth, _sheetHeight, new Color(0, 0, 0, 0));
-            for (int y = 0; y < cells; y++)
+            for (int y = 0; y < tiles; y++)
             {
-                for (int x = 0; x < cells; x++)
+                for (int x = 0; x < tiles; x++)
                 {
                     int gid = FloorTiles.At(x, y, fills);
                     int local = gid - sheet.FirstGid;

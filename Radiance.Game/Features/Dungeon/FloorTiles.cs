@@ -40,6 +40,10 @@ public static class FloorTiles
         return kept.ToArray();
     }
 
+    /// <summary>Lighting-cell coordinate of the tile that covers that cell.</summary>
+    public static int Block(int cell, int cellsPerTile)
+        => cellsPerTile <= 1 ? cell : cell / cellsPerTile;
+
     /// <summary>Diagonal cycle, so neighbors differ whenever more than one fill is kept.</summary>
     public static int At(int x, int y, ReadOnlySpan<int> fills)
     {

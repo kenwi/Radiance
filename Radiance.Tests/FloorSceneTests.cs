@@ -48,6 +48,19 @@ public class FloorSceneTests
 
         Assert.Equal(fills.Length, used.Count);
         Assert.NotEqual(FloorTiles.At(0, 0, fills), FloorTiles.At(1, 0, fills));
+
+        const int span = FloorScene.CellsPerTile;
+        Assert.Equal(4, span);
+        Assert.Equal(0, cells % span);
+        Assert.Equal(0, FloorTiles.Block(0, span));
+        Assert.Equal(0, FloorTiles.Block(span - 1, span));
+        Assert.Equal(1, FloorTiles.Block(span, span));
+        Assert.Equal(
+            FloorTiles.At(FloorTiles.Block(0, span), FloorTiles.Block(0, span), fills),
+            FloorTiles.At(FloorTiles.Block(span - 1, span), FloorTiles.Block(span - 1, span), fills));
+        Assert.NotEqual(
+            FloorTiles.At(FloorTiles.Block(0, span), 0, fills),
+            FloorTiles.At(FloorTiles.Block(span, span), 0, fills));
     }
 
     [Fact]
