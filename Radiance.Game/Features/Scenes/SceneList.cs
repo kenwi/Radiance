@@ -15,27 +15,38 @@ public interface IScene
 }
 
 /// <summary>
-/// The scenes Page Up and Page Down cycle: the light test, the floor slot, then the
-/// stress grid. The floor slot starts empty. The floor scene fills it with
-/// <see cref="FillFloor"/> before the game is created.
+/// The scenes Page Up and Page Down cycle: the light test, the dungeon, the floor, then the
+/// stress grid. The dungeon and floor slots start empty. Each scene fills its slot before the
+/// game is created.
 /// </summary>
 public static class SceneList
 {
-    public const int Stress = 2;
+    public const int Dungeon = 1;
+
+    public const int Floor = 2;
+
+    public const int Stress = 3;
 
     static readonly IScene[] Scenes =
     [
         new OpenScene("light test"),
+        new OpenScene("dungeon"),
         new OpenScene("floor"),
         new OpenScene("stress"),
     ];
 
     public static IReadOnlyList<IScene> All => Scenes;
 
+    public static void FillDungeon(IScene scene)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        Scenes[Dungeon] = scene;
+    }
+
     public static void FillFloor(IScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        Scenes[1] = scene;
+        Scenes[Floor] = scene;
     }
 
     public static SceneEditor[] CreateEditors() => CreateEditors(FieldFrame.HalfCells(1280, 720, 16f));

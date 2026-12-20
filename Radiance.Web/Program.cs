@@ -7,7 +7,8 @@ using Rayforge.Web;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 
-// Fill the floor slot before the game is constructed. Its constructor seeds each scene's strokes.
+// Fill the dungeon and floor slots before the game is constructed. Its constructor seeds each scene's strokes.
+DungeonScene.Install();
 FloorScene.Install();
 
 builder.RootComponents.Add<Radiance.Web.App>("#app");

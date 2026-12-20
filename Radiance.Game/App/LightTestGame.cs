@@ -15,7 +15,7 @@ namespace Radiance.App;
 /// on the way blocks it. Lights do not block. Page Up and Page Down switch scenes.
 /// The brush intensity is chosen before the stroke and stored in the cell both solvers read.
 /// M hangs a light on the pointer. Solve time and frame time stay on the HUD for every scene.
-/// The floor scene draws its tiles under that same field.
+/// The dungeon scene draws Dungeon1 under that same field. The floor scene draws only floor tiles.
 /// </summary>
 public sealed class LightTestGame : GameBase
 {
@@ -220,9 +220,9 @@ public sealed class LightTestGame : GameBase
         Raylib.BeginDrawing();
         Raylib.ClearBackground(new Color(10, 12, 20, 255));
 
-        // The floor scene draws its tiles under the same field the brush and both solvers use.
-        FloorScene? floor = SceneList.All[_scene] as FloorScene;
-        bool modulate = floor?.DrawGround(frame) == true;
+        // Dungeon and floor draw their tiles under the same field the brush and both solvers use.
+        ITileGround? ground = SceneList.All[_scene] as ITileGround;
+        bool modulate = ground?.DrawGround(frame) == true;
         if (UseGpu)
         {
             if (_gpuPending)
@@ -240,7 +240,7 @@ public sealed class LightTestGame : GameBase
             _view.Draw(frame, modulate);
         }
 
-        floor?.DrawDetail(frame);
+        ground?.DrawDetail(frame);
         DrawGrid(frame);
         DrawPreview(frame);
         DrawHover(frame, world);

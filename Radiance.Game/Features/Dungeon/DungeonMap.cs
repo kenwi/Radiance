@@ -123,6 +123,40 @@ public sealed class DungeonMap
         return true;
     }
 
+    /// <summary>The tileset image that owns <paramref name="gid"/>.</summary>
+    public bool TrySheet(int gid, out Sheet sheet)
+    {
+        sheet = default;
+        Tileset? tileset = null;
+        foreach (Tileset candidate in _tilesets)
+        {
+            if (candidate.FirstGid <= gid)
+            {
+                tileset = candidate;
+            }
+        }
+
+        if (tileset == null)
+        {
+            return false;
+        }
+
+        int local = gid - tileset.FirstGid;
+        if (local < 0 || local >= tileset.TileCount)
+        {
+            return false;
+        }
+
+        sheet = new Sheet(
+            tileset.Image,
+            tileset.FirstGid,
+            tileset.TileCount,
+            tileset.Columns,
+            tileset.TileWidth,
+            tileset.TileHeight);
+        return true;
+    }
+
     public static DungeonMap Parse(string xml)
     {
         ArgumentException.ThrowIfNullOrEmpty(xml);
@@ -377,7 +411,8 @@ public sealed class DungeonMap
                 int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture),
                 int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture),
                 int.Parse(match.Groups[4].Value, CultureInfo.InvariantCulture),
-                match.Groups[5].Value));
+                int.Parse(match.Groups[5].Value, CultureInfo.InvariantCulture),
+                match.Groups[6].Value));
         }
 
         tilesets.Sort((a, b) => a.FirstGid.CompareTo(b.FirstGid));
@@ -433,7 +468,7 @@ public sealed class DungeonMap
     }
 
     static readonly Regex TilesetPattern = new(
-        """<tileset firstgid="(\d+)" [^>]*tilewidth="(\d+)" tileheight="(\d+)" tilecount="\d+" columns="(\d+)">\s*<image source="([^"]+)""",
+        """<tileset firstgid="(\d+)" [^>]*tilewidth="(\d+)" tileheight="(\d+)" tilecount="(\d+)" columns="(\d+)">\s*<image source="([^"]+)""",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     static readonly Regex LayerPattern = new(
@@ -446,13 +481,15 @@ public sealed class DungeonMap
 
     static readonly Regex NumberPattern = new("-?\\d+", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    sealed class Tileset(int firstGid, int tileWidth, int tileHeight, int columns, string image)
+    sealed class Tileset(int firstGid, int tileWidth, int tileHeight, int tileCount, int columns, string image)
     {
         public int FirstGid { get; } = firstGid;
 
         public int TileWidth { get; } = tileWidth;
 
         public int TileHeight { get; } = tileHeight;
+
+        public int TileCount { get; } = tileCount;
 
         public int Columns { get; } = columns;
 
@@ -474,6 +511,14 @@ public sealed class DungeonMap
         Ground,
         Detail,
     }
+
+    public readonly record struct Sheet(
+        string Image,
+        int FirstGid,
+        int TileCount,
+        int Columns,
+        int TileWidth,
+        int TileHeight);
 
     public readonly record struct Stamp(
         int X,

@@ -114,23 +114,26 @@ public class LightToolsTests
     }
 
     [Fact]
-    public void Page_keys_cycle_light_test_floor_and_stress()
+    public void Page_keys_cycle_light_test_dungeon_floor_and_stress()
     {
-        Assert.Equal(3, SceneList.All.Count);
+        Assert.Equal(4, SceneList.All.Count);
         Assert.Equal("light test", SceneList.All[0].Name);
-        Assert.Equal("floor", SceneList.All[1].Name);
-        Assert.Equal("stress", SceneList.All[2].Name);
+        Assert.Equal("dungeon", SceneList.All[SceneList.Dungeon].Name);
+        Assert.Equal("floor", SceneList.All[SceneList.Floor].Name);
+        Assert.Equal("stress", SceneList.All[SceneList.Stress].Name);
         Assert.Equal(344, FieldFrame.HalfCells(1280, 720, 16f));
         Assert.Equal(345, FieldFrame.HalfCells(1280, 721, 16f));
 
         SceneEditor[] editors = SceneList.CreateEditors(344);
         Assert.Equal(SceneEditor.DefaultCells, editors[0].Cells);
-        Assert.Equal(SceneEditor.DefaultCells, editors[1].Cells);
-        Assert.Equal(344, editors[2].Cells);
+        Assert.Equal(SceneEditor.DefaultCells, editors[SceneList.Dungeon].Cells);
+        Assert.Equal(SceneEditor.DefaultCells, editors[SceneList.Floor].Cells);
+        Assert.Equal(344, editors[SceneList.Stress].Cells);
 
         SceneList.FillFloor(new NamedScene("floor hall"));
-        Assert.Equal("floor hall", SceneList.All[1].Name);
-        Assert.Equal("stress", SceneList.All[2].Name);
+        Assert.Equal("floor hall", SceneList.All[SceneList.Floor].Name);
+        Assert.Equal("dungeon", SceneList.All[SceneList.Dungeon].Name);
+        Assert.Equal("stress", SceneList.All[SceneList.Stress].Name);
         SceneList.FillFloor(new NamedScene("floor"));
     }
 
