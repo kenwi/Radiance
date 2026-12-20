@@ -7,17 +7,17 @@ using Raylib_cs;
 namespace Radiance.Features.Dungeon;
 
 /// <summary>
-/// A field of floor tiles only. Each tile covers <see cref="CellsPerTile"/> lighting cells,
-/// so the stone reads larger than the light grid. Walls, water and props stay on <see cref="DungeonScene"/>.
+/// A field of floor tiles only. Each pixel of a 16 by 16 tile is one lighting cell.
+/// Walls, water and props stay on <see cref="DungeonScene"/>.
 /// The brush, the intensity, both solvers, the metrics and the pointer light stay on the game.
 /// </summary>
 public sealed class FloorScene : IScene, ITileGround, IDisposable
 {
     /// <summary>
-    /// One floor tile covers this many lighting cells on each side. The light grid stays
-    /// at <see cref="SceneEditor.DefaultCells"/>; the tiles are larger than one cell.
+    /// One source pixel is one lighting cell, and the floor tiles are 16 by 16,
+    /// so one tile covers 16 cells. The light grid stays at <see cref="SceneEditor.DefaultCells"/>.
     /// </summary>
-    public const int CellsPerTile = 4;
+    public const int CellsPerTile = 16;
 
     readonly DungeonMap _map;
     Texture2D _ground;
@@ -128,16 +128,16 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
             }
 
             int cells = SceneEditor.DefaultCells;
-            int span = Math.Max(1, CellsPerTile);
-            int tiles = Math.Max(1, (cells + span - 1) / span);
-            int tileWidth = sheet.TileWidth;
-            int tileHeight = sheet.TileHeight;
-            _sheetWidth = tiles * tileWidth;
-            _sheetHeight = tiles * tileHeight;
+            int tileWidth = Math.Max(1, sheet.TileWidth);
+            int tileHeight = Math.Max(1, sheet.TileHeight);
+            int tilesX = Math.Max(1, cells / tileWidth);
+            int tilesY = Math.Max(1, cells / tileHeight);
+            _sheetWidth = tilesX * tileWidth;
+            _sheetHeight = tilesY * tileHeight;
             Image ground = Raylib.GenImageColor(_sheetWidth, _sheetHeight, new Color(0, 0, 0, 0));
-            for (int y = 0; y < tiles; y++)
+            for (int y = 0; y < tilesY; y++)
             {
-                for (int x = 0; x < tiles; x++)
+                for (int x = 0; x < tilesX; x++)
                 {
                     int gid = FloorTiles.At(x, y, fills);
                     int local = gid - sheet.FirstGid;

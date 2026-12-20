@@ -50,7 +50,7 @@ public class FloorSceneTests
         Assert.NotEqual(FloorTiles.At(0, 0, fills), FloorTiles.At(1, 0, fills));
 
         const int span = FloorScene.CellsPerTile;
-        Assert.Equal(4, span);
+        Assert.Equal(16, span);
         Assert.Equal(0, cells % span);
         Assert.Equal(0, FloorTiles.Block(0, span));
         Assert.Equal(0, FloorTiles.Block(span - 1, span));
@@ -68,7 +68,15 @@ public class FloorSceneTests
     {
         string? path = DungeonScene.FindTmx();
         Assert.NotNull(path);
-        FloorScene scene = FloorScene.Parse(File.ReadAllText(path));
+        string xml = File.ReadAllText(path);
+        DungeonMap map = DungeonMap.Parse(xml);
+        Assert.True(map.TrySheet(map.PrimaryFloorGid, out DungeonMap.Sheet sheet));
+        Assert.Equal(16, sheet.TileWidth);
+        Assert.Equal(16, sheet.TileHeight);
+        Assert.Equal(FloorScene.CellsPerTile, sheet.TileWidth);
+        Assert.Equal(0, SceneEditor.DefaultCells % sheet.TileWidth);
+
+        FloorScene scene = FloorScene.Parse(xml);
         Assert.Equal("floor", scene.Name);
 
         SceneList.FillFloor(scene);
