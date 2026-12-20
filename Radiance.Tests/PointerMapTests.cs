@@ -54,4 +54,12 @@ public class PointerMapTests
         Assert.Equal(320f, backing.X, 2);
         Assert.Equal(360f, backing.Y, 2);
     }
+
+    [Fact]
+    public void Zoom_doubles_the_pixels_per_cell()
+    {
+        FieldFrame frame = FieldFrame.Fit(1280, 720, 64, 16f, zoom: 2f);
+        Assert.Equal(32f, frame.VisibleCells);
+        Assert.Equal(frame.Size / 32f, frame.CellSize);
+    }
 }

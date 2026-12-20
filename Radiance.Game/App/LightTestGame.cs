@@ -5,6 +5,7 @@ using Radiance.Features.Input;
 using Radiance.Features.Lighting;
 using Radiance.Features.Rendering;
 using Radiance.Features.Scenes;
+using Radiance.Features.TileLab;
 using Rayforge;
 using Raylib_cs;
 
@@ -148,7 +149,30 @@ public sealed class LightTestGame : GameBase
         if (Raylib.IsKeyPressed(KeyboardKey.C))
         {
             Editor.Clear();
+            if (SceneList.All[_scene] is ITileLabScene tileLab)
+            {
+                tileLab.ClearPlacements();
+            }
+
             SceneList.All[_scene].Seed(Editor);
+        }
+
+        ITileLabScene? activeTileLab = SceneList.All[_scene] as ITileLabScene;
+        if (Raylib.IsKeyPressed(KeyboardKey.L) && activeTileLab != null)
+        {
+            activeTileLab.SetLighting(!activeTileLab.LightingEnabled);
+            Editor.Touch();
+        }
+
+        bool shift = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);
+        if (activeTileLab != null && shift && Raylib.IsKeyPressed(KeyboardKey.Up))
+        {
+            activeTileLab.Zoom = Math.Min(8f, activeTileLab.Zoom * 2f);
+        }
+
+        if (activeTileLab != null && shift && Raylib.IsKeyPressed(KeyboardKey.Down))
+        {
+            activeTileLab.Zoom = Math.Max(1f, activeTileLab.Zoom * 0.5f);
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.G))
@@ -182,6 +206,7 @@ public sealed class LightTestGame : GameBase
 
         PointerMetrics metrics = PointerMetricsForFrame();
         Vector2 backing = metrics.ToBacking(Raylib.GetMousePosition());
+        int screenHeight = Raylib.GetScreenHeight();
         FieldFrame frame = Field();
         Vector2 world = frame.ToWorld(backing);
         bool inside = frame.Contains(world);
@@ -191,25 +216,50 @@ public sealed class LightTestGame : GameBase
         bool leftPressed = Raylib.IsMouseButtonPressed(MouseButton.Left);
         bool rightPressed = Raylib.IsMouseButtonPressed(MouseButton.Right);
 
-        if (rightPressed && inside)
+        if (activeTileLab != null)
         {
-            editor.BeginStroke(world, PaintKind.Erase);
+            activeTileLab.ScrollPalette(Raylib.GetMouseWheelMove());
+            int screenWidth = Raylib.GetScreenWidth();
+            bool onPalette = backing.X >= screenWidth - ITileLabScene.PanelWidth;
+            if (leftPressed && onPalette)
+            {
+                activeTileLab.TryPaletteClick(backing, screenHeight);
+            }
+            else if (rightPressed && inside && !onPalette)
+            {
+                activeTileLab.CopyAt(world);
+            }
+            else if (leftPressed && inside && !onPalette)
+            {
+                if (activeTileLab.PlaceAt(world))
+                {
+                    Editor.Touch();
+                }
+            }
         }
-        else if (leftPressed && inside)
+        else
         {
-            editor.BeginStroke(world, editor.Tool);
+            if (rightPressed && inside)
+            {
+                editor.BeginStroke(world, PaintKind.Erase);
+            }
+            else if (leftPressed && inside)
+            {
+                editor.BeginStroke(world, editor.Tool);
+            }
+
+            if (editor.Drawing && (leftDown || rightDown))
+            {
+                editor.ContinueStroke(world);
+            }
+            else if (editor.Drawing)
+            {
+                editor.EndStroke();
+            }
         }
 
-        if (editor.Drawing && (leftDown || rightDown))
-        {
-            editor.ContinueStroke(world);
-        }
-        else if (editor.Drawing)
-        {
-            editor.EndStroke();
-        }
-
-        if (editor.Dirty || _pointerLight)
+        bool wantsLighting = activeTileLab == null || activeTileLab.LightingEnabled;
+        if (wantsLighting && (editor.Dirty || _pointerLight))
         {
             Solve(world);
         }
@@ -243,26 +293,33 @@ public sealed class LightTestGame : GameBase
         Raylib.ClearBackground(new Color(10, 12, 20, 255));
 
         // Dungeon and floor draw their tiles under the same field the brush and both solvers use.
-        ITileGround? ground = SceneList.All[_scene] as ITileGround;
-        bool modulate = ground?.DrawGround(frame) == true;
-        if (UseGpu)
-        {
-            if (_gpuPending)
-            {
-                var watch = System.Diagnostics.Stopwatch.StartNew();
-                _gpu.Render();
-                _solveMs = watch.Elapsed.TotalMilliseconds;
-                _gpuPending = false;
-            }
+        ITileLabScene? tileLab = SceneList.All[_scene] as ITileLabScene;
+        ITileGround? ground = tileLab ?? SceneList.All[_scene] as ITileGround;
+        bool unlitTiles = tileLab != null && !tileLab.LightingEnabled;
+        bool modulate = ground?.DrawGround(frame) == true && !unlitTiles;
 
-            _gpu.Blit(frame, modulate);
-        }
-        else
+        if (!unlitTiles)
         {
-            _view.Draw(frame, modulate);
+            if (UseGpu)
+            {
+                if (_gpuPending)
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    _gpu.Render();
+                    _solveMs = watch.Elapsed.TotalMilliseconds;
+                    _gpuPending = false;
+                }
+
+                _gpu.Blit(frame, modulate);
+            }
+            else
+            {
+                _view.Draw(frame, modulate);
+            }
         }
 
         ground?.DrawDetail(frame);
+        tileLab?.DrawPalette(width, Raylib.GetScreenHeight());
         DrawGrid(frame);
         DrawPreview(frame);
         DrawHover(frame, world);
@@ -377,7 +434,25 @@ public sealed class LightTestGame : GameBase
         return _gpu.IsReady ? "gpu angle" : "gpu angle failed";
     }
 
-    FieldFrame Field() => FieldFrame.Fit(Raylib.GetScreenWidth(), Raylib.GetScreenHeight(), Editor.Cells, Margin);
+    FieldFrame Field()
+    {
+        int width = Raylib.GetScreenWidth();
+        int height = Raylib.GetScreenHeight();
+        if (SceneList.All[_scene] is ITileLabScene lab)
+        {
+            return FieldFrame.Fit(
+                width,
+                height,
+                Editor.Cells,
+                Margin,
+                ITileLabScene.PanelWidth,
+                lab.Zoom,
+                lab.PanX,
+                lab.PanY);
+        }
+
+        return FieldFrame.Fit(width, height, Editor.Cells, Margin);
+    }
 
     PointerMetrics PointerMetricsForFrame()
     {
@@ -500,7 +575,15 @@ public sealed class LightTestGame : GameBase
         Raylib.DrawText($"M pointer light  {pointer}", x, y + 222, 16, body);
         Raylib.DrawText($"solve {_solveMs:0.00} ms", x, y + 248, 18, body);
         Raylib.DrawText($"frame {_frameMs:0.00} ms", x, y + 272, 18, body);
-        Raylib.DrawText($"R light {LightResolution.Cells}   Shift+R back   Ctrl+R half   {Editor.Cells} texture", x, y + 296, 16, dim);
+        if (SceneList.All[_scene] is ITileLabScene lab)
+        {
+            string lit = lab.LightingEnabled ? "on" : "off";
+            Raylib.DrawText($"L lighting {lit}   Shift+Up Down zoom {lab.Zoom:0}   right-click copy", x, y + 296, 16, dim);
+        }
+        else
+        {
+            Raylib.DrawText($"R light {LightResolution.Cells}   Shift+R back   Ctrl+R half   {Editor.Cells} texture", x, y + 296, 16, dim);
+        }
         _ = screenWidth;
     }
 

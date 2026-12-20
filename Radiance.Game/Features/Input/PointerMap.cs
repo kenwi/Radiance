@@ -5,29 +5,40 @@ namespace Radiance.Features.Input;
 /// <summary>
 /// Square field letterboxed inside the framebuffer. Cell (0, 0) is the top-left pixel of the cascade.
 /// </summary>
-public readonly record struct FieldFrame(float OriginX, float OriginY, float Size, int Cells)
+public readonly record struct FieldFrame(float OriginX, float OriginY, float Size, int Cells, float Zoom = 1f, float PanX = 0f, float PanY = 0f)
 {
-    public float CellSize => Size / Cells;
+    public float VisibleCells => Math.Max(4f, Cells / Math.Max(1f, Zoom));
 
-    public static FieldFrame Fit(int screenWidth, int screenHeight, int cells, float margin)
+    public float CellSize => Size / VisibleCells;
+
+    public static FieldFrame Fit(
+        int screenWidth,
+        int screenHeight,
+        int cells,
+        float margin,
+        float rightInset = 0f,
+        float zoom = 1f,
+        float panX = 0f,
+        float panY = 0f)
     {
-        float width = MathF.Max(1f, screenWidth - margin * 2f);
+        float width = MathF.Max(1f, screenWidth - margin * 2f - rightInset);
         float height = MathF.Max(1f, screenHeight - margin * 2f);
         float size = MathF.Min(width, height);
-        return new FieldFrame((screenWidth - size) * 0.5f, (screenHeight - size) * 0.5f, size, cells);
+        float originX = margin + (width - size) * 0.5f;
+        return new FieldFrame(originX, (screenHeight - size) * 0.5f, size, cells, zoom, panX, panY);
     }
 
     /// <summary>Backing pixels to cascade coordinates. Inverse of a camera with this frame as its viewport.</summary>
     public Vector2 ToWorld(Vector2 backing)
     {
         float scale = CellSize;
-        return new Vector2((backing.X - OriginX) / scale, (backing.Y - OriginY) / scale);
+        return new Vector2((backing.X - OriginX) / scale + PanX, (backing.Y - OriginY) / scale + PanY);
     }
 
     public Vector2 ToBacking(Vector2 world)
     {
         float scale = CellSize;
-        return new Vector2(OriginX + world.X * scale, OriginY + world.Y * scale);
+        return new Vector2(OriginX + (world.X - PanX) * scale, OriginY + (world.Y - PanY) * scale);
     }
 
     public bool Contains(Vector2 world)

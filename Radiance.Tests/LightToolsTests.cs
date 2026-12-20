@@ -117,10 +117,11 @@ public class LightToolsTests
     [Fact]
     public void Page_keys_cycle_light_test_dungeon_floor_and_stress()
     {
-        Assert.Equal(4, SceneList.All.Count);
+        Assert.Equal(5, SceneList.All.Count);
         Assert.Equal("light test", SceneList.All[0].Name);
         Assert.Equal("dungeon", SceneList.All[SceneList.Dungeon].Name);
         Assert.Equal("floor", SceneList.All[SceneList.Floor].Name);
+        Assert.Equal("tiles", SceneList.All[SceneList.TileLab].Name);
         Assert.Equal("stress", SceneList.All[SceneList.Stress].Name);
         Assert.Equal(344, FieldFrame.HalfCells(1280, 720, 16f));
         Assert.Equal(345, FieldFrame.HalfCells(1280, 721, 16f));
