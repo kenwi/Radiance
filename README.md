@@ -18,6 +18,14 @@ dotnet run --project Radiance.Desktop
 
 The web host prints a local URL. The desktop host opens a 1280x720 window.
 
+## Browser
+
+The published web host is deployed from `main` to GitHub Pages:
+
+https://kenwi.github.io/Radiance/
+
+Pull requests and pushes to `main` restore the solution, build it, run `dotnet test`, and publish `Radiance.Web`. A push to `main` deploys that site to the URL above.
+
 ## Drawing
 
 - Drag to paint. `1` wall, `2` light, `3` erase. Right-drag erases.
