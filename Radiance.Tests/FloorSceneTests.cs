@@ -99,7 +99,7 @@ public class FloorSceneTests
         {
             SceneEditor[] editors = SceneList.CreateEditors();
             SceneEditor floor = editors[SceneList.Floor];
-            Assert.Equal(1, floor.StrokeCount);
+            Assert.Equal(0, floor.StrokeCount);
             Assert.Equal(SceneEditor.DefaultCells, floor.Cells);
             var emission = new Rgb[SceneEditor.DefaultCells * SceneEditor.DefaultCells];
             var opaque = new byte[emission.Length];
@@ -128,12 +128,41 @@ public class FloorSceneTests
             Assert.Equal(0f, emission[stone].B);
             Assert.Equal(0, opaque[stone]);
             Assert.Equal(1, opaque[crack]);
-            Assert.Equal(2, floor.StrokeCount);
+            Assert.Equal(1, floor.StrokeCount);
+
+            floor.BeginStroke(new Vector2(23.2f, 2.2f), PaintKind.Erase);
+            floor.EndStroke();
+            floor.Rasterize(emission, opaque);
+            Assert.Equal(0, opaque[crack]);
+
+            floor.ResetToSeed();
+            scene.Seed(floor);
+            floor.Rasterize(emission, opaque);
+            Assert.Equal(0, floor.StrokeCount);
+            Assert.Equal(1, opaque[crack]);
+            Assert.Equal(432, WallCount(opaque));
+
+            floor.Clear();
+            scene.Seed(floor);
+            floor.Rasterize(emission, opaque);
+            Assert.Equal(1, opaque[crack]);
+            Assert.Equal(432, WallCount(opaque));
         }
         finally
         {
             SceneList.FillFloor(new NamedScene("floor"));
         }
+    }
+
+    static int WallCount(byte[] opaque)
+    {
+        int count = 0;
+        for (int i = 0; i < opaque.Length; i++)
+        {
+            count += opaque[i];
+        }
+
+        return count;
     }
 
     sealed class NamedScene(string name) : IScene

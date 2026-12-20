@@ -74,7 +74,7 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
             stroke.Add((x, y, PaintKind.Wall, default));
         }
 
-        editor.AddStroke(stroke);
+        editor.SetBase(stroke);
     }
 
     public bool DrawGround(FieldFrame frame)

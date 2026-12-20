@@ -32,7 +32,7 @@ public class DungeonSceneTests
         {
             SceneEditor[] editors = SceneList.CreateEditors();
             Assert.Equal(0, editors[0].StrokeCount);
-            Assert.Equal(2, editors[1].StrokeCount);
+            Assert.Equal(0, editors[1].StrokeCount);
 
             var emission = new Rgb[editors[1].Cells * editors[1].Cells];
             var opaque = new byte[emission.Length];

@@ -25,6 +25,7 @@ public sealed class SceneEditor
 
     readonly record struct Stroke(Dab[] Dabs);
 
+    readonly List<Stroke> _base = [];
     readonly List<Stroke> _history = [];
     readonly List<Dab> _active = [];
     readonly HashSet<int> _covered = [];
@@ -160,6 +161,36 @@ public sealed class SceneEditor
         Dirty = true;
     }
 
+    /// <summary>
+    /// Drop painted strokes on a scene that has a seed, so the next <see cref="SetBase"/> is the field again.
+    /// A scene with no seed keeps what was painted.
+    /// </summary>
+    public void ResetToSeed()
+    {
+        if (_base.Count == 0)
+        {
+            return;
+        }
+
+        Clear();
+    }
+
+    /// <summary>Replace the scene seed. Painted strokes stay on top until <see cref="Clear"/>.</summary>
+    public void SetBase(params IReadOnlyList<(int X, int Y, PaintKind Kind, Rgb Color)>[] strokes)
+    {
+        _base.Clear();
+        foreach (IReadOnlyList<(int X, int Y, PaintKind Kind, Rgb Color)> stroke in strokes)
+        {
+            Dab[] dabs = ToDabs(stroke, scaleLights: false);
+            if (dabs.Length > 0)
+            {
+                _base.Add(new Stroke(dabs));
+            }
+        }
+
+        Dirty = true;
+    }
+
     /// <summary>One finished stroke, already in grid cells. Used to seed a scene before anyone paints.</summary>
     public void AddStroke(IReadOnlyList<(int X, int Y, PaintKind Kind, Rgb Color)> cells)
     {
@@ -168,8 +199,20 @@ public sealed class SceneEditor
             return;
         }
 
+        Dab[] dabs = ToDabs(cells, scaleLights: true);
+        if (dabs.Length == 0)
+        {
+            return;
+        }
+
+        _history.Add(new Stroke(dabs));
+        Dirty = true;
+    }
+
+    Dab[] ToDabs(IReadOnlyList<(int X, int Y, PaintKind Kind, Rgb Color)> cells, bool scaleLights)
+    {
         var dabs = new List<Dab>(cells.Count);
-        float scale = Math.Clamp(Intensity, 0f, 1f);
+        float scale = scaleLights ? Math.Clamp(Intensity, 0f, 1f) : 1f;
         foreach ((int x, int y, PaintKind kind, Rgb color) in cells)
         {
             if ((uint)x >= Cells || (uint)y >= Cells)
@@ -181,19 +224,18 @@ public sealed class SceneEditor
             dabs.Add(new Dab(x, y, kind, stored));
         }
 
-        if (dabs.Count == 0)
-        {
-            return;
-        }
-
-        _history.Add(new Stroke(dabs.ToArray()));
-        Dirty = true;
+        return dabs.ToArray();
     }
 
     public void Rasterize(Span<Rgb> emission, Span<byte> opaque)
     {
         emission.Clear();
         opaque.Clear();
+        foreach (Stroke stroke in _base)
+        {
+            Apply(stroke.Dabs, emission, opaque);
+        }
+
         foreach (Stroke stroke in _history)
         {
             Apply(stroke.Dabs, emission, opaque);

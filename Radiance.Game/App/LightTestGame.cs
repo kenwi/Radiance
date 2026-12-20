@@ -146,6 +146,7 @@ public sealed class LightTestGame : GameBase
         if (Raylib.IsKeyPressed(KeyboardKey.C))
         {
             Editor.Clear();
+            SceneList.All[_scene].Seed(Editor);
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.G))
@@ -204,6 +205,8 @@ public sealed class LightTestGame : GameBase
         }
 
         _scene = (_scene + direction + _editors.Length) % _editors.Length;
+        Editor.ResetToSeed();
+        SceneList.All[_scene].Seed(Editor);
         Editor.Touch();
         Context.Log.Info($"scene {SceneList.All[_scene].Name} {Editor.Cells}");
     }

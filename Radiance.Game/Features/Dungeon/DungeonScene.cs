@@ -117,15 +117,13 @@ public sealed class DungeonScene : IScene, ITileGround, IDisposable
             }
         }
 
-        editor.AddStroke(walls);
-
         var lights = new List<(int X, int Y, PaintKind Kind, Rgb Color)>(_map.LightCount);
         foreach ((int x, int y) in _map.Lights)
         {
             lights.Add((_map.GridX(x), _map.GridY(y), PaintKind.Light, Torch));
         }
 
-        editor.AddStroke(lights);
+        editor.SetBase(walls, lights);
     }
 
     public bool DrawGround(FieldFrame frame)
