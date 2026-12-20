@@ -8,33 +8,31 @@ using Raylib_cs;
 namespace Radiance.Features.Dungeon;
 
 /// <summary>
-/// Scene 2. Its strokes are the dungeon walls and one light per torch in Dungeon1.
-/// The brush, the intensity and the solver stay on the game and apply to this editor
-/// the same way they apply to the light test.
+/// A field of floor tiles only. Each pixel of a 16 by 16 tile is one lighting cell.
+/// After the tiles are placed, pixels darker than the plain floor become walls.
+/// Water and props stay on <see cref="DungeonScene"/>.
+/// The brush, the intensity, both solvers, the metrics and the pointer light stay on the game.
 /// </summary>
-public sealed class FloorScene : IScene, IDisposable
+public sealed class FloorScene : IScene, ITileGround, IDisposable
 {
-    public const string ImageDirectory = "assets/free-2d-top-down-pixel-dungeon-asset-pack/Tiled_files";
-
-    public const string WebPath = ImageDirectory + "/Dungeon1.tmx";
-
-    static readonly Rgb Torch = new(1f, 0.72f, 0.35f);
+    /// <summary>
+    /// One source pixel is one lighting cell, and the floor tiles are 16 by 16,
+    /// so one tile covers 16 cells. The light grid stays at <see cref="SceneEditor.DefaultCells"/>.
+    /// </summary>
+    public const int CellsPerTile = 16;
 
     readonly DungeonMap _map;
+    Layout? _layout;
     Texture2D _ground;
-    Texture2D _detail;
     int _sheetWidth;
     int _sheetHeight;
     bool _groundReady;
-    bool _detailReady;
     bool _baked;
 
     FloorScene(DungeonMap map)
     {
         _map = map;
     }
-
-    public DungeonMap Map => _map;
 
     public string Name => "floor";
 
@@ -43,33 +41,232 @@ public sealed class FloorScene : IScene, IDisposable
     /// <summary>Call before the game is constructed. The game seeds every editor in its constructor.</summary>
     public static void Install()
     {
-        FloorScene scene = Parse(ReadMap());
+        FloorScene scene = Parse(DungeonScene.ReadMap());
         SceneList.FillFloor(scene);
-        Console.WriteLine(
-            $"floor {scene.Map.Width}x{scene.Map.Height} walls {scene.Map.WallCount} lights {scene.Map.LightCount}");
+        Console.WriteLine($"floor {SceneEditor.DefaultCells}x{SceneEditor.DefaultCells} plain tiles");
     }
 
-    public static string ReadMap()
+    public void Seed(SceneEditor editor)
     {
-        const string name = "Radiance.Dungeon1.tmx";
-        using Stream? stream = typeof(FloorScene).Assembly.GetManifestResourceStream(name);
-        if (stream == null)
+        Layout? layout = LayoutOf();
+        if (layout == null)
         {
-            throw new InvalidOperationException($"Embedded map {name} is missing.");
+            return;
         }
 
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        var walls = new List<(int X, int Y)>();
+        FloorTiles.CollectWalls(
+            editor.Cells,
+            layout.TileWidth,
+            layout.TileHeight,
+            layout.Fills,
+            layout.Luma,
+            layout.PrimaryLuma,
+            walls);
+        if (walls.Count == 0)
+        {
+            return;
+        }
+
+        var stroke = new List<(int X, int Y, PaintKind Kind, Rgb Color)>(walls.Count);
+        foreach ((int x, int y) in walls)
+        {
+            stroke.Add((x, y, PaintKind.Wall, default));
+        }
+
+        editor.SetBase(stroke);
     }
 
-    public static string? FindTmx()
+    public bool DrawGround(FieldFrame frame)
+    {
+        EnsureBaked();
+        if (!_groundReady)
+        {
+            return false;
+        }
+
+        var source = new Rectangle(0f, 0f, _sheetWidth, _sheetHeight);
+        var dest = new Rectangle(frame.OriginX, frame.OriginY, frame.Size, frame.Size);
+        Raylib.DrawTexturePro(_ground, source, dest, Vector2.Zero, 0f, Color.White);
+        return true;
+    }
+
+    public void DrawDetail(FieldFrame frame)
+    {
+    }
+
+    public void Dispose()
+    {
+        if (_groundReady)
+        {
+            Raylib.UnloadTexture(_ground);
+            _groundReady = false;
+        }
+    }
+
+    void EnsureBaked()
+    {
+        if (_baked)
+        {
+            return;
+        }
+
+        Layout? layout = LayoutOf();
+        if (layout == null)
+        {
+            _baked = true;
+            return;
+        }
+
+        Image image = LoadSheet(layout.ImageFile);
+        try
+        {
+            if (!Raylib.IsImageValid(image))
+            {
+                return;
+            }
+
+            int[] fills = layout.Fills;
+            int tileWidth = layout.TileWidth;
+            int tileHeight = layout.TileHeight;
+            int cells = SceneEditor.DefaultCells;
+            int tilesX = Math.Max(1, cells / tileWidth);
+            int tilesY = Math.Max(1, cells / tileHeight);
+            _sheetWidth = tilesX * tileWidth;
+            _sheetHeight = tilesY * tileHeight;
+            Image ground = Raylib.GenImageColor(_sheetWidth, _sheetHeight, new Color(0, 0, 0, 0));
+            for (int y = 0; y < tilesY; y++)
+            {
+                for (int x = 0; x < tilesX; x++)
+                {
+                    int gid = FloorTiles.At(x, y, fills);
+                    int local = gid - layout.FirstGid;
+                    int sx = local % layout.Columns * tileWidth;
+                    int sy = local / layout.Columns * tileHeight;
+                    Raylib.ImageDraw(
+                        ref ground,
+                        image,
+                        new Rectangle(sx, sy, tileWidth, tileHeight),
+                        new Rectangle(x * tileWidth, y * tileHeight, tileWidth, tileHeight),
+                        Color.White);
+                }
+            }
+
+            _ground = Raylib.LoadTextureFromImage(ground);
+            Raylib.SetTextureFilter(_ground, TextureFilter.Point);
+            Raylib.UnloadImage(ground);
+            _groundReady = Raylib.IsTextureValid(_ground);
+        }
+        finally
+        {
+            if (Raylib.IsImageValid(image))
+            {
+                Raylib.UnloadImage(image);
+            }
+
+            _baked = true;
+        }
+    }
+
+    Layout? LayoutOf()
+    {
+        if (_layout != null)
+        {
+            return _layout;
+        }
+
+        if (!_map.TrySheet(_map.PrimaryFloorGid, out DungeonMap.Sheet sheet))
+        {
+            return null;
+        }
+
+        Image image = LoadSheet(sheet.Image);
+        try
+        {
+            if (!Raylib.IsImageValid(image))
+            {
+                return null;
+            }
+
+            var samples = new List<FloorTile>(sheet.TileCount);
+            var luma = new Dictionary<int, float[]>();
+            float primaryLuma = 0f;
+            bool foundPrimary = false;
+            for (int local = 0; local < sheet.TileCount; local++)
+            {
+                int gid = sheet.FirstGid + local;
+                int sx = local % sheet.Columns * sheet.TileWidth;
+                int sy = local / sheet.Columns * sheet.TileHeight;
+                if (!TryMeasure(image, sx, sy, sheet.TileWidth, sheet.TileHeight, gid, out FloorTile tile, out float[] pixels))
+                {
+                    continue;
+                }
+
+                samples.Add(tile);
+                luma[gid] = pixels;
+                if (gid == _map.PrimaryFloorGid)
+                {
+                    primaryLuma = tile.MeanLuma;
+                    foundPrimary = true;
+                }
+            }
+
+            if (!foundPrimary)
+            {
+                return null;
+            }
+
+            int[] fills = FloorTiles.Fills(samples.ToArray(), primaryLuma);
+            if (fills.Length == 0)
+            {
+                return null;
+            }
+
+            _layout = new Layout(
+                sheet.Image,
+                sheet.FirstGid,
+                sheet.Columns,
+                Math.Max(1, sheet.TileWidth),
+                Math.Max(1, sheet.TileHeight),
+                primaryLuma,
+                fills,
+                luma);
+            return _layout;
+        }
+        finally
+        {
+            if (Raylib.IsImageValid(image))
+            {
+                Raylib.UnloadImage(image);
+            }
+        }
+    }
+
+    static Image LoadSheet(string file)
+    {
+        Image image = Raylib.LoadImage($"{DungeonScene.ImageDirectory}/{file}");
+        if (Raylib.IsImageValid(image))
+        {
+            return image;
+        }
+
+        string? found = FindImage(file);
+        if (found == null)
+        {
+            return image;
+        }
+
+        return Raylib.LoadImage(found);
+    }
+
+    static string? FindImage(string file)
     {
         string besideApp = Path.Combine(
             AppContext.BaseDirectory,
             "assets",
             "free-2d-top-down-pixel-dungeon-asset-pack",
             "Tiled_files",
-            "Dungeon1.tmx");
+            file);
         if (File.Exists(besideApp))
         {
             return besideApp;
@@ -82,7 +279,7 @@ public sealed class FloorScene : IScene, IDisposable
                 "Assets",
                 "free-2d-top-down-pixel-dungeon-asset-pack",
                 "Tiled_files",
-                "Dungeon1.tmx");
+                file);
             if (File.Exists(candidate))
             {
                 return candidate;
@@ -92,230 +289,10 @@ public sealed class FloorScene : IScene, IDisposable
         return null;
     }
 
-    public void Seed(SceneEditor editor)
+    static bool TryMeasure(Image image, int sx, int sy, int tw, int th, int gid, out FloorTile tile, out float[] luma)
     {
-        var walls = new List<(int X, int Y, PaintKind Kind, Rgb Color)>(_map.WallCount);
-        for (int y = 0; y < _map.Height; y++)
-        {
-            for (int x = 0; x < _map.Width; x++)
-            {
-                if (_map.IsSolid(x, y))
-                {
-                    walls.Add((_map.GridX(x), _map.GridY(y), PaintKind.Wall, default));
-                }
-            }
-        }
-
-        editor.AddStroke(walls);
-
-        var lights = new List<(int X, int Y, PaintKind Kind, Rgb Color)>(_map.LightCount);
-        foreach ((int x, int y) in _map.Lights)
-        {
-            lights.Add((_map.GridX(x), _map.GridY(y), PaintKind.Light, Torch));
-        }
-
-        editor.AddStroke(lights);
-    }
-
-    public bool DrawGround(FieldFrame frame)
-    {
-        EnsureBaked();
-        if (!_groundReady)
-        {
-            return false;
-        }
-
-        DrawSheet(_ground, frame);
-        return true;
-    }
-
-    public void DrawDetail(FieldFrame frame)
-    {
-        if (!_detailReady)
-        {
-            return;
-        }
-
-        DrawSheet(_detail, frame);
-    }
-
-    public void Dispose()
-    {
-        if (_groundReady)
-        {
-            Raylib.UnloadTexture(_ground);
-            _groundReady = false;
-        }
-
-        if (_detailReady)
-        {
-            Raylib.UnloadTexture(_detail);
-            _detailReady = false;
-        }
-    }
-
-    void DrawSheet(Texture2D texture, FieldFrame frame)
-    {
-        float cell = frame.CellSize;
-        var source = new Rectangle(0f, 0f, _sheetWidth, _sheetHeight);
-        var dest = new Rectangle(
-            frame.OriginX + _map.OffsetX * cell,
-            frame.OriginY + _map.OffsetY * cell,
-            _map.Width * cell,
-            _map.Height * cell);
-        Raylib.DrawTexturePro(texture, source, dest, Vector2.Zero, 0f, Color.White);
-    }
-
-    void EnsureBaked()
-    {
-        if (_baked)
-        {
-            return;
-        }
-
-        var sheets = new Dictionary<string, Image>(StringComparer.Ordinal);
-        try
-        {
-            int[] cycle = BuildCycle(sheets);
-            int tile = _map.Ground.Count > 0 ? _map.Ground[0].TileWidth : 16;
-            _sheetWidth = _map.Width * tile;
-            _sheetHeight = _map.Height * tile;
-            Image ground = Raylib.GenImageColor(_sheetWidth, _sheetHeight, new Color(0, 0, 0, 0));
-            Image detail = Raylib.GenImageColor(_sheetWidth, _sheetHeight, new Color(0, 0, 0, 0));
-            Blit(_map.Ground, ref ground, cycle, sheets);
-            Blit(_map.Detail, ref detail, cycle, sheets);
-            _ground = Raylib.LoadTextureFromImage(ground);
-            _detail = Raylib.LoadTextureFromImage(detail);
-            Raylib.SetTextureFilter(_ground, TextureFilter.Point);
-            Raylib.SetTextureFilter(_detail, TextureFilter.Point);
-            Raylib.UnloadImage(ground);
-            Raylib.UnloadImage(detail);
-            _groundReady = Raylib.IsTextureValid(_ground);
-            _detailReady = Raylib.IsTextureValid(_detail);
-        }
-        finally
-        {
-            foreach (Image image in sheets.Values)
-            {
-                if (Raylib.IsImageValid(image))
-                {
-                    Raylib.UnloadImage(image);
-                }
-            }
-
-            _baked = true;
-        }
-    }
-
-    int[] BuildCycle(Dictionary<string, Image> sheets)
-    {
-        var samples = new List<TileSample>(_map.FloorGidCounts.Count);
-        foreach (KeyValuePair<int, int> pair in _map.FloorGidCounts)
-        {
-            if (!_map.TryTileSource(pair.Key, out string image, out int sx, out int sy, out int tw, out int th))
-            {
-                continue;
-            }
-
-            Image pixels = Sheet(sheets, image);
-            if (!Raylib.IsImageValid(pixels) || !TrySample(pixels, sx, sy, tw, th, pair.Key, pair.Value, out TileSample sample))
-            {
-                continue;
-            }
-
-            samples.Add(sample);
-        }
-
-        return FloorVariation.Cycle(samples.ToArray());
-    }
-
-    void Blit(IReadOnlyList<DungeonMap.Stamp> stamps, ref Image dest, int[] cycle, Dictionary<string, Image> sheets)
-    {
-        foreach (DungeonMap.Stamp stamp in stamps)
-        {
-            int gid = FloorVariation.ForLayer(stamp.Layer, stamp.X, stamp.Y, stamp.Gid, _map.PrimaryFloorGid, cycle);
-            bool flipH = stamp.FlipH;
-            bool flipV = stamp.FlipV;
-            bool flipD = stamp.FlipD;
-            string image = stamp.Image;
-            int sx = stamp.SourceX;
-            int sy = stamp.SourceY;
-            int tw = stamp.TileWidth;
-            int th = stamp.TileHeight;
-            if (gid != stamp.Gid
-                && _map.TryTileSource(gid, out string altImage, out int altX, out int altY, out int altW, out int altH))
-            {
-                image = altImage;
-                sx = altX;
-                sy = altY;
-                tw = altW;
-                th = altH;
-                flipH = false;
-                flipV = false;
-                flipD = false;
-            }
-
-            Image sheet = Sheet(sheets, image);
-            if (!Raylib.IsImageValid(sheet) || sheet.Width <= 0 || sheet.Height <= 0)
-            {
-                continue;
-            }
-
-            if (sx < 0 || sy < 0 || sx + tw > sheet.Width || sy + th > sheet.Height)
-            {
-                continue;
-            }
-
-            int dx = stamp.X * tw;
-            int dy = stamp.Y * th;
-            if (!flipH && !flipV && !flipD)
-            {
-                Raylib.ImageDraw(
-                    ref dest,
-                    sheet,
-                    new Rectangle(sx, sy, tw, th),
-                    new Rectangle(dx, dy, tw, th),
-                    Color.White);
-                continue;
-            }
-
-            for (int y = 0; y < th; y++)
-            {
-                for (int x = 0; x < tw; x++)
-                {
-                    (int u, int v) = TileFlip.Source(x, y, tw, flipH, flipV, flipD);
-                    if ((uint)u >= (uint)tw || (uint)v >= (uint)th)
-                    {
-                        continue;
-                    }
-
-                    Color color = Raylib.GetImageColor(sheet, sx + u, sy + v);
-                    if (color.A == 0)
-                    {
-                        continue;
-                    }
-
-                    Raylib.ImageDrawPixel(ref dest, dx + x, dy + y, color);
-                }
-            }
-        }
-    }
-
-    static Image Sheet(Dictionary<string, Image> sheets, string file)
-    {
-        if (sheets.TryGetValue(file, out Image image))
-        {
-            return image;
-        }
-
-        image = Raylib.LoadImage($"{ImageDirectory}/{file}");
-        sheets[file] = image;
-        return image;
-    }
-
-    static bool TrySample(Image image, int sx, int sy, int tw, int th, int gid, int count, out TileSample sample)
-    {
-        sample = default;
+        tile = default;
+        luma = [];
         if (sx < 0 || sy < 0 || sx + tw > image.Width || sy + th > image.Height || tw <= 0 || th <= 0)
         {
             return false;
@@ -323,16 +300,28 @@ public sealed class FloorScene : IScene, IDisposable
 
         int n = tw * th;
         double sum = 0;
-        var luma = new float[n];
+        luma = new float[n];
+        float edgeMin = float.MaxValue;
+        float edgeMax = float.MinValue;
         int index = 0;
         for (int y = 0; y < th; y++)
         {
             for (int x = 0; x < tw; x++)
             {
                 Color color = Raylib.GetImageColor(image, sx + x, sy + y);
+                if (color.A == 0)
+                {
+                    return false;
+                }
+
                 float value = (0.3f * color.R) + (0.59f * color.G) + (0.11f * color.B);
                 luma[index++] = value;
                 sum += value;
+                if (x == 0 || y == 0 || x == tw - 1 || y == th - 1)
+                {
+                    edgeMin = MathF.Min(edgeMin, value);
+                    edgeMax = MathF.Max(edgeMax, value);
+                }
             }
         }
 
@@ -344,7 +333,34 @@ public sealed class FloorScene : IScene, IDisposable
             variance += delta * delta;
         }
 
-        sample = new TileSample(gid, count, mean, MathF.Sqrt((float)(variance / n)));
+        tile = new FloorTile(gid, mean, MathF.Sqrt((float)(variance / n)), edgeMin, edgeMax);
         return true;
+    }
+
+    sealed class Layout(
+        string imageFile,
+        int firstGid,
+        int columns,
+        int tileWidth,
+        int tileHeight,
+        float primaryLuma,
+        int[] fills,
+        Dictionary<int, float[]> luma)
+    {
+        public string ImageFile { get; } = imageFile;
+
+        public int FirstGid { get; } = firstGid;
+
+        public int Columns { get; } = columns;
+
+        public int TileWidth { get; } = tileWidth;
+
+        public int TileHeight { get; } = tileHeight;
+
+        public float PrimaryLuma { get; } = primaryLuma;
+
+        public int[] Fills { get; } = fills;
+
+        public Dictionary<int, float[]> Luma { get; } = luma;
     }
 }

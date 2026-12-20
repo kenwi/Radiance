@@ -2,6 +2,7 @@ using System.Numerics;
 using Radiance.Features.Editing;
 using Radiance.Features.Input;
 using Radiance.Features.Lighting;
+using Radiance.Features.Rendering;
 using Radiance.Features.Scenes;
 using Raylib_cs;
 using Xunit;
@@ -114,24 +115,105 @@ public class LightToolsTests
     }
 
     [Fact]
-    public void Page_keys_cycle_light_test_floor_and_stress()
+    public void Page_keys_cycle_light_test_dungeon_floor_and_stress()
     {
-        Assert.Equal(3, SceneList.All.Count);
+        Assert.Equal(4, SceneList.All.Count);
         Assert.Equal("light test", SceneList.All[0].Name);
-        Assert.Equal("floor", SceneList.All[1].Name);
-        Assert.Equal("stress", SceneList.All[2].Name);
+        Assert.Equal("dungeon", SceneList.All[SceneList.Dungeon].Name);
+        Assert.Equal("floor", SceneList.All[SceneList.Floor].Name);
+        Assert.Equal("stress", SceneList.All[SceneList.Stress].Name);
         Assert.Equal(344, FieldFrame.HalfCells(1280, 720, 16f));
         Assert.Equal(345, FieldFrame.HalfCells(1280, 721, 16f));
 
         SceneEditor[] editors = SceneList.CreateEditors(344);
         Assert.Equal(SceneEditor.DefaultCells, editors[0].Cells);
-        Assert.Equal(SceneEditor.DefaultCells, editors[1].Cells);
-        Assert.Equal(344, editors[2].Cells);
+        Assert.Equal(SceneEditor.DefaultCells, editors[SceneList.Dungeon].Cells);
+        Assert.Equal(SceneEditor.DefaultCells, editors[SceneList.Floor].Cells);
+        Assert.Equal(344, editors[SceneList.Stress].Cells);
 
         SceneList.FillFloor(new NamedScene("floor hall"));
-        Assert.Equal("floor hall", SceneList.All[1].Name);
-        Assert.Equal("stress", SceneList.All[2].Name);
+        Assert.Equal("floor hall", SceneList.All[SceneList.Floor].Name);
+        Assert.Equal("dungeon", SceneList.All[SceneList.Dungeon].Name);
+        Assert.Equal("stress", SceneList.All[SceneList.Stress].Name);
         SceneList.FillFloor(new NamedScene("floor"));
+    }
+
+    [Fact]
+    public void Light_grid_doubles_from_64_up_to_2048()
+    {
+        try
+        {
+            LightResolution.Reset();
+            Assert.Equal(64, LightResolution.Cells);
+            foreach (int step in new[] { 128, 256, 512, 1024, 2048 })
+            {
+                LightResolution.Cycle();
+                Assert.Equal(step, LightResolution.Cells);
+            }
+
+            LightResolution.Cycle();
+            Assert.Equal(64, LightResolution.Cells);
+            LightResolution.Cycle(-1);
+            Assert.Equal(2048, LightResolution.Cells);
+            LightResolution.Cycle(-1);
+            Assert.Equal(1024, LightResolution.Cells);
+            LightResolution.Set(FieldFrame.HalfCells(1280, 720, 16f));
+            Assert.Equal(344, LightResolution.Cells);
+            LightResolution.Cycle(1);
+            Assert.Equal(512, LightResolution.Cells);
+            LightResolution.Set(FieldFrame.HalfCells(1280, 720, 16f));
+            LightResolution.Cycle(-1);
+            Assert.Equal(256, LightResolution.Cells);
+            Assert.Equal(2048, GpuRayMarch.MaxCells);
+        }
+        finally
+        {
+            LightResolution.Reset();
+        }
+    }
+
+    [Fact]
+    public void A_finer_light_grid_makes_each_wall_pixel_thicker()
+    {
+        const int game = 2;
+        const int light = 4;
+        var emission = new Rgb[game * game];
+        var opaque = new byte[game * game];
+        opaque[1 * game + 0] = 1;
+        emission[0 * game + 1] = new Rgb(0.4f, 0.2f, 0f);
+        var lightEmission = new Rgb[light * light];
+        var lightOpaque = new byte[light * light];
+        LightResolution.Resample(emission, opaque, game, lightEmission, lightOpaque, light);
+
+        for (int y = 0; y < 2; y++)
+        {
+            for (int x = 2; x < 4; x++)
+            {
+                Assert.Equal(1, lightOpaque[x * light + y]);
+                Assert.Equal(0f, lightEmission[x * light + y].R);
+            }
+        }
+
+        Assert.Equal(0, lightOpaque[0 * light + 2]);
+        Assert.InRange(lightEmission[0 * light + 2].R, 0.4f - 1e-4f, 0.4f + 1e-4f);
+    }
+
+    [Fact]
+    public void An_unlit_wall_is_black_and_a_lit_wall_shows()
+    {
+        Color dark = FieldView.Shade(default, opaque: true, default);
+        Assert.Equal(0, dark.R);
+        Assert.Equal(0, dark.G);
+        Assert.Equal(0, dark.B);
+
+        Color lit = FieldView.Shade(new Rgb(1f, 0.2f, 0f), opaque: true, default);
+        Assert.True(lit.R > lit.G);
+        Assert.True(lit.R > 0);
+
+        Color open = FieldView.Shade(default, opaque: false, default);
+        Assert.Equal(0, open.R);
+        Assert.Equal(0, open.G);
+        Assert.Equal(0, open.B);
     }
 
     [Fact]

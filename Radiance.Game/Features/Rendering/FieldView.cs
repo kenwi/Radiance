@@ -38,7 +38,17 @@ public sealed class FieldView : IDisposable
             for (int y = 0; y < cells; y++)
             {
                 int index = x * cells + y;
-                _pixels[y * cells + x] = Shade(fluence[index], opaque[index] != 0, emission[index]);
+                bool wall = opaque[index] != 0;
+                Rgb light = fluence[index];
+                if (wall)
+                {
+                    light = Brighter(light, fluence, cells, x - 1, y);
+                    light = Brighter(light, fluence, cells, x + 1, y);
+                    light = Brighter(light, fluence, cells, x, y - 1);
+                    light = Brighter(light, fluence, cells, x, y + 1);
+                }
+
+                _pixels[y * cells + x] = Shade(light, wall, emission[index]);
             }
         }
 
@@ -89,13 +99,35 @@ public sealed class FieldView : IDisposable
                 return Channel(emission.R, emission.G, emission.B);
             }
 
-            return new Color(36, 40, 52, 255);
+            // No light on this wall: it stays black, so the stone under it stays dark too.
+            if (fluence.R + fluence.G + fluence.B <= 0f)
+            {
+                return new Color(0, 0, 0, 255);
+            }
+
+            return Channel(
+                (36f / 255f) * Tone(fluence.R * Exposure),
+                (40f / 255f) * Tone(fluence.G * Exposure),
+                (52f / 255f) * Tone(fluence.B * Exposure));
         }
 
         return Channel(
             Tone(fluence.R * Exposure),
             Tone(fluence.G * Exposure),
             Tone(fluence.B * Exposure));
+    }
+
+    static Rgb Brighter(Rgb current, ReadOnlySpan<Rgb> fluence, int cells, int x, int y)
+    {
+        if ((uint)x >= (uint)cells || (uint)y >= (uint)cells)
+        {
+            return current;
+        }
+
+        Rgb other = fluence[x * cells + y];
+        float currentSum = current.R + current.G + current.B;
+        float otherSum = other.R + other.G + other.B;
+        return otherSum > currentSum ? other : current;
     }
 
     static Color Channel(float r, float g, float b) => new()

@@ -15,7 +15,7 @@ namespace Radiance.App;
 /// on the way blocks it. Lights do not block. Page Up and Page Down switch scenes.
 /// The brush intensity is chosen before the stroke and stored in the cell both solvers read.
 /// M hangs a light on the pointer. Solve time and frame time stay on the HUD for every scene.
-/// The floor scene draws its tiles under that same field.
+/// The dungeon scene draws Dungeon1 under that same field. The floor scene draws only floor tiles.
 /// </summary>
 public sealed class LightTestGame : GameBase
 {
@@ -38,6 +38,8 @@ public sealed class LightTestGame : GameBase
 
     Rgb[] _emission = [];
     byte[] _opaque = [];
+    Rgb[] _lightEmission = [];
+    byte[] _lightOpaque = [];
     Rgb[] _fluence = [];
     LightSolver _solver = LightSolver.Gpu;
     int _scene;
@@ -146,11 +148,29 @@ public sealed class LightTestGame : GameBase
         if (Raylib.IsKeyPressed(KeyboardKey.C))
         {
             Editor.Clear();
+            SceneList.All[_scene].Seed(Editor);
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.G))
         {
             _solver = _solver == LightSolver.Gpu ? LightSolver.Cpu : LightSolver.Gpu;
+            Editor.Touch();
+        }
+
+        if (Raylib.IsKeyPressed(KeyboardKey.R))
+        {
+            bool control = Raylib.IsKeyDown(KeyboardKey.LeftControl) || Raylib.IsKeyDown(KeyboardKey.RightControl);
+            if (control)
+            {
+                int half = FieldFrame.HalfCells(Raylib.GetScreenWidth(), Raylib.GetScreenHeight(), Margin);
+                LightResolution.Set(half);
+            }
+            else
+            {
+                bool reverse = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);
+                LightResolution.Cycle(reverse ? -1 : 1);
+            }
+
             Editor.Touch();
         }
 
@@ -204,6 +224,8 @@ public sealed class LightTestGame : GameBase
         }
 
         _scene = (_scene + direction + _editors.Length) % _editors.Length;
+        Editor.ResetToSeed();
+        SceneList.All[_scene].Seed(Editor);
         Editor.Touch();
         Context.Log.Info($"scene {SceneList.All[_scene].Name} {Editor.Cells}");
     }
@@ -220,9 +242,9 @@ public sealed class LightTestGame : GameBase
         Raylib.BeginDrawing();
         Raylib.ClearBackground(new Color(10, 12, 20, 255));
 
-        // The floor scene draws its tiles under the same field the brush and both solvers use.
-        FloorScene? floor = SceneList.All[_scene] as FloorScene;
-        bool modulate = floor?.DrawGround(frame) == true;
+        // Dungeon and floor draw their tiles under the same field the brush and both solvers use.
+        ITileGround? ground = SceneList.All[_scene] as ITileGround;
+        bool modulate = ground?.DrawGround(frame) == true;
         if (UseGpu)
         {
             if (_gpuPending)
@@ -240,7 +262,7 @@ public sealed class LightTestGame : GameBase
             _view.Draw(frame, modulate);
         }
 
-        floor?.DrawDetail(frame);
+        ground?.DrawDetail(frame);
         DrawGrid(frame);
         DrawPreview(frame);
         DrawHover(frame, world);
@@ -287,8 +309,8 @@ public sealed class LightTestGame : GameBase
 
     void Solve(Vector2 world)
     {
-        int cells = Editor.Cells;
-        EnsureBuffers(cells);
+        int gameCells = Editor.Cells;
+        EnsureGame(gameCells);
         Editor.Rasterize(_emission, _opaque);
         if (_pointerLight)
         {
@@ -296,28 +318,31 @@ public sealed class LightTestGame : GameBase
             PointerLight.Apply(
                 _emission,
                 _opaque,
-                cells,
+                gameCells,
                 (int)MathF.Floor(world.X),
                 (int)MathF.Floor(world.Y),
                 Editor.LightColor * scale);
         }
 
+        int lightCells = LightResolution.Cells;
+        EnsureLight(lightCells);
+        LightResolution.Resample(_emission, _opaque, gameCells, _lightEmission, _lightOpaque, lightCells);
         if (UseGpu)
         {
-            _gpu.Upload(_emission, _opaque);
+            _gpu.Upload(_lightEmission, _lightOpaque);
             _gpuPending = true;
         }
         else
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            SolidAngle.Solve(_emission, _opaque, _fluence);
+            SolidAngle.Solve(_lightEmission, _lightOpaque, _fluence);
             _solveMs = watch.Elapsed.TotalMilliseconds;
-            _view.Upload(_fluence, _opaque, _emission);
+            _view.Upload(_fluence, _lightOpaque, _lightEmission);
             _gpuPending = false;
         }
     }
 
-    void EnsureBuffers(int cells)
+    void EnsureGame(int cells)
     {
         int count = cells * cells;
         if (_emission.Length == count)
@@ -327,6 +352,18 @@ public sealed class LightTestGame : GameBase
 
         _emission = new Rgb[count];
         _opaque = new byte[count];
+    }
+
+    void EnsureLight(int cells)
+    {
+        int count = cells * cells;
+        if (_fluence.Length == count)
+        {
+            return;
+        }
+
+        _lightEmission = new Rgb[count];
+        _lightOpaque = new byte[count];
         _fluence = new Rgb[count];
     }
 
@@ -463,7 +500,7 @@ public sealed class LightTestGame : GameBase
         Raylib.DrawText($"M pointer light  {pointer}", x, y + 222, 16, body);
         Raylib.DrawText($"solve {_solveMs:0.00} ms", x, y + 248, 18, body);
         Raylib.DrawText($"frame {_frameMs:0.00} ms", x, y + 272, 18, body);
-        Raylib.DrawText($"{Editor.Cells} cells", x, y + 296, 16, dim);
+        Raylib.DrawText($"R light {LightResolution.Cells}   Shift+R back   Ctrl+R half   {Editor.Cells} texture", x, y + 296, 16, dim);
         _ = screenWidth;
     }
 
