@@ -1,24 +1,40 @@
+using System.Buffers;
+
 namespace Radiance.Features.Lighting;
 
 /// <summary>
 /// Exact fluence of the grid: the angle of each light square, or zero when a wall
 /// sits on the segment to that light. This is the radiance reference integral, so a
 /// small light falls off smoothly instead of travelling down a handful of rays.
+/// A light is not a wall. Its own cell is included, so the center is the brightest
+/// point instead of a hole, and a ray may pass through it.
 /// </summary>
 public static class SolidAngle
 {
     public static void Solve(ReadOnlySpan<Rgb> emission, ReadOnlySpan<byte> opaque, Span<Rgb> fluence)
     {
         int n = (int)MathF.Sqrt(emission.Length);
-        Span<int> lights = stackalloc int[n * n];
+        if (n < 1 || n * n != emission.Length || opaque.Length != emission.Length || fluence.Length != emission.Length)
+        {
+            return;
+        }
+
+        int[] lights = ArrayPool<int>.Shared.Rent(emission.Length);
+        try
+        {
+            Solve(emission, opaque, fluence, n, lights);
+        }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(lights);
+        }
+    }
+
+    static void Solve(ReadOnlySpan<Rgb> emission, ReadOnlySpan<byte> opaque, Span<Rgb> fluence, int n, int[] lights)
+    {
         int count = 0;
         for (int i = 0; i < emission.Length; i++)
         {
-            if (opaque[i] == 0)
-            {
-                continue;
-            }
-
             Rgb emitted = emission[i];
             if (emitted.R + emitted.G + emitted.B <= 0f)
             {

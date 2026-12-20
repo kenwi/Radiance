@@ -1,4 +1,5 @@
 using Radiance.Features.Editing;
+using Radiance.Features.Input;
 
 namespace Radiance.Features.Scenes;
 
@@ -14,12 +15,20 @@ public interface IScene
 }
 
 /// <summary>
-/// The two scenes Page Up and Page Down cycle. The floor slot starts empty.
-/// The floor scene fills it with <see cref="FillFloor"/> before the game is created.
+/// The scenes Page Up and Page Down cycle: the light test, the floor slot, then the
+/// stress grid. The floor slot starts empty. The floor scene fills it with
+/// <see cref="FillFloor"/> before the game is created.
 /// </summary>
 public static class SceneList
 {
-    static readonly IScene[] Scenes = [new OpenScene("light test"), new OpenScene("floor")];
+    public const int Stress = 2;
+
+    static readonly IScene[] Scenes =
+    [
+        new OpenScene("light test"),
+        new OpenScene("floor"),
+        new OpenScene("stress"),
+    ];
 
     public static IReadOnlyList<IScene> All => Scenes;
 
@@ -29,12 +38,15 @@ public static class SceneList
         Scenes[1] = scene;
     }
 
-    public static SceneEditor[] CreateEditors()
+    public static SceneEditor[] CreateEditors() => CreateEditors(FieldFrame.HalfCells(1280, 720, 16f));
+
+    public static SceneEditor[] CreateEditors(int stressCells)
     {
         var editors = new SceneEditor[Scenes.Length];
         for (int i = 0; i < Scenes.Length; i++)
         {
-            editors[i] = new SceneEditor();
+            int cells = i == Stress ? Math.Max(1, stressCells) : SceneEditor.DefaultCells;
+            editors[i] = new SceneEditor(cells);
             Scenes[i].Seed(editors[i]);
         }
 

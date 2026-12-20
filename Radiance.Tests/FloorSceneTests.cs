@@ -34,7 +34,7 @@ public class FloorSceneTests
             Assert.Equal(0, editors[0].StrokeCount);
             Assert.Equal(2, editors[1].StrokeCount);
 
-            var emission = new Rgb[SceneEditor.Cells * SceneEditor.Cells];
+            var emission = new Rgb[editors[1].Cells * editors[1].Cells];
             var opaque = new byte[emission.Length];
             editors[1].Rasterize(emission, opaque);
 
@@ -62,7 +62,6 @@ public class FloorSceneTests
                     var trialEmission = new Rgb[emission.Length];
                     var trialOpaque = new byte[opaque.Length];
                     trialEmission[light] = new Rgb(1f, 0f, 0f);
-                    trialOpaque[light] = 1;
                     trialOpaque[wall] = 1;
                     var fluence = new Rgb[emission.Length];
                     SolidAngle.Solve(trialEmission, trialOpaque, fluence);
@@ -87,7 +86,7 @@ public class FloorSceneTests
             {
                 Rgb torch = emission[Index(map, x, y)];
                 Assert.True(torch.R + torch.G + torch.B > 0.5f);
-                Assert.Equal(1, opaque[Index(map, x, y)]);
+                Assert.Equal(0, opaque[Index(map, x, y)]);
             }
 
             editors[1].LightColor = new Rgb(1f, 0.5f, 0f);
@@ -167,7 +166,7 @@ public class FloorSceneTests
         }
     }
 
-    static int Index(DungeonMap map, int x, int y) => map.GridX(x) * SceneEditor.Cells + map.GridY(y);
+    static int Index(DungeonMap map, int x, int y) => map.GridX(x) * SceneEditor.DefaultCells + map.GridY(y);
 
     static FloorScene Load()
     {

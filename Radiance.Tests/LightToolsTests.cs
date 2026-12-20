@@ -1,7 +1,9 @@
 using System.Numerics;
 using Radiance.Features.Editing;
+using Radiance.Features.Input;
 using Radiance.Features.Lighting;
 using Radiance.Features.Scenes;
+using Raylib_cs;
 using Xunit;
 
 namespace Radiance.Tests;
@@ -20,15 +22,21 @@ public class LightToolsTests
         editor.BeginStroke(new Vector2(3.2f, 4.8f), PaintKind.Light);
         editor.EndStroke();
 
-        var emission = new Rgb[SceneEditor.Cells * SceneEditor.Cells];
+        editor.BeginStroke(new Vector2(6.2f, 7.4f), PaintKind.Wall);
+        editor.EndStroke();
+
+        int cells = editor.Cells;
+        var emission = new Rgb[cells * cells];
         var opaque = new byte[emission.Length];
         editor.Rasterize(emission, opaque);
 
-        Rgb stored = emission[3 * SceneEditor.Cells + 4];
+        Rgb stored = emission[3 * cells + 4];
         Assert.InRange(stored.R, 0.4f - 1e-4f, 0.4f + 1e-4f);
         Assert.InRange(stored.G, 0.2f - 1e-4f, 0.2f + 1e-4f);
         Assert.InRange(stored.B, 0.1f - 1e-4f, 0.1f + 1e-4f);
-        Assert.Equal(1, opaque[3 * SceneEditor.Cells + 4]);
+        Assert.Equal(0, opaque[3 * cells + 4]);
+        Assert.Equal(1, opaque[6 * cells + 7]);
+        Assert.Equal(0f, emission[6 * cells + 7].R);
     }
 
     [Fact]
@@ -40,7 +48,6 @@ public class LightToolsTests
         var opaque = new byte[n * n];
         full[2 * n + 16] = new Rgb(1f, 0.4f, 0f);
         half[2 * n + 16] = full[2 * n + 16] * 0.5f;
-        opaque[2 * n + 16] = 1;
 
         var fullField = new Rgb[n * n];
         var halfField = new Rgb[n * n];
@@ -61,9 +68,11 @@ public class LightToolsTests
         var emission = new Rgb[n * n];
         var opaque = new byte[n * n];
         emission[32 * n + 32] = new Rgb(1f, 0f, 0f);
-        opaque[32 * n + 32] = 1;
         var open = new Rgb[n * n];
         SolidAngle.Solve(emission, opaque, open);
+
+        Assert.True(open[32 * n + 32].R > open[33 * n + 32].R);
+        Assert.True(open[36 * n + 32].R > open[36 * n + 36].R);
 
         for (int i = 0; i < 36; i++)
         {
@@ -87,15 +96,67 @@ public class LightToolsTests
     }
 
     [Fact]
-    public void Page_keys_cycle_the_light_test_and_the_floor_slot()
+    public void A_light_does_not_block_and_its_center_stays_bright()
     {
-        Assert.Equal(2, SceneList.All.Count);
+        const int n = 32;
+        var emission = new Rgb[n * n];
+        var opaque = new byte[n * n];
+        emission[8 * n + 16] = new Rgb(1f, 0f, 0f);
+        emission[20 * n + 16] = new Rgb(0f, 1f, 0f);
+        var fluence = new Rgb[n * n];
+        SolidAngle.Solve(emission, opaque, fluence);
+
+        Assert.True(fluence[8 * n + 16].R > fluence[9 * n + 16].R);
+        Assert.True(fluence[9 * n + 16].R > 1f);
+        Assert.True(fluence[12 * n + 16].R > fluence[12 * n + 20].R);
+        Assert.True(fluence[4 * n + 16].G > 0.01f);
+        Assert.True(fluence[24 * n + 16].R > 0.01f);
+    }
+
+    [Fact]
+    public void Page_keys_cycle_light_test_floor_and_stress()
+    {
+        Assert.Equal(3, SceneList.All.Count);
         Assert.Equal("light test", SceneList.All[0].Name);
         Assert.Equal("floor", SceneList.All[1].Name);
+        Assert.Equal("stress", SceneList.All[2].Name);
+        Assert.Equal(344, FieldFrame.HalfCells(1280, 720, 16f));
+        Assert.Equal(345, FieldFrame.HalfCells(1280, 721, 16f));
+
+        SceneEditor[] editors = SceneList.CreateEditors(344);
+        Assert.Equal(SceneEditor.DefaultCells, editors[0].Cells);
+        Assert.Equal(SceneEditor.DefaultCells, editors[1].Cells);
+        Assert.Equal(344, editors[2].Cells);
 
         SceneList.FillFloor(new NamedScene("floor hall"));
         Assert.Equal("floor hall", SceneList.All[1].Name);
+        Assert.Equal("stress", SceneList.All[2].Name);
         SceneList.FillFloor(new NamedScene("floor"));
+    }
+
+    [Fact]
+    public void Pointer_light_follows_the_cell_and_skips_walls()
+    {
+        const int cells = 4;
+        var emission = new Rgb[cells * cells];
+        var opaque = new byte[emission.Length];
+        opaque[1 * cells + 2] = 1;
+        var color = new Rgb(0.4f, 0.2f, 0.1f);
+
+        Assert.True(PointerLight.Apply(emission, opaque, cells, 3, 1, color));
+        Assert.InRange(emission[3 * cells + 1].R, 0.4f - 1e-4f, 0.4f + 1e-4f);
+        Assert.False(PointerLight.Apply(emission, opaque, cells, 1, 2, color));
+        Assert.Equal(0f, emission[1 * cells + 2].R);
+        Assert.False(PointerLight.Apply(emission, opaque, cells, -1, 0, color));
+        Assert.False(PointerLight.Apply(emission, opaque, cells, 4, 0, color));
+    }
+
+    [Fact]
+    public void Light_positions_past_255_pack_into_two_bytes()
+    {
+        Color packed = GpuRayMarch.PackLight(300, 344);
+        Assert.Equal(300, packed.R + packed.G * 256);
+        Assert.Equal(344, packed.B + packed.A * 256);
     }
 
     sealed class NamedScene(string name) : IScene

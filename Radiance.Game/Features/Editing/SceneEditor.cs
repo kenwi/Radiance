@@ -11,12 +11,15 @@ public enum PaintKind
 }
 
 /// <summary>
-/// Strokes of walls, lights and erasures. Replayed in order onto the cascade grid.
-/// A light is an opaque emitter. A wall is opaque and dark. Either blocks the rays.
+/// Strokes of walls, lights and erasures. Replayed in order onto the grid.
+/// A light writes emission and stays open, so it does not block other rays.
+/// A wall is opaque and dark.
 /// </summary>
 public sealed class SceneEditor
 {
-    public const int Cells = 64;
+    public const int DefaultCells = 64;
+
+    public int Cells { get; private set; }
 
     readonly record struct Dab(int X, int Y, PaintKind Kind, Rgb Color);
 
@@ -25,6 +28,11 @@ public sealed class SceneEditor
     readonly List<Stroke> _history = [];
     readonly List<Dab> _active = [];
     readonly HashSet<int> _covered = [];
+
+    public SceneEditor(int cells = DefaultCells)
+    {
+        Cells = Math.Max(1, cells);
+    }
 
     Vector2 _last;
     PaintKind _activeKind;
@@ -44,6 +52,17 @@ public sealed class SceneEditor
     public bool Dirty { get; private set; } = true;
 
     public void Touch() => Dirty = true;
+
+    public void Resize(int cells)
+    {
+        if (cells < 1 || cells == Cells)
+        {
+            return;
+        }
+
+        Cells = cells;
+        Dirty = true;
+    }
 
     public int StrokeCount => _history.Count;
 
@@ -184,10 +203,15 @@ public sealed class SceneEditor
         Dirty = false;
     }
 
-    static void Apply(IReadOnlyList<Dab> dabs, Span<Rgb> emission, Span<byte> opaque)
+    void Apply(IReadOnlyList<Dab> dabs, Span<Rgb> emission, Span<byte> opaque)
     {
         foreach (Dab dab in dabs)
         {
+            if ((uint)dab.X >= (uint)Cells || (uint)dab.Y >= (uint)Cells)
+            {
+                continue;
+            }
+
             int index = dab.X * Cells + dab.Y;
             if (dab.Kind == PaintKind.Erase)
             {
@@ -196,8 +220,15 @@ public sealed class SceneEditor
                 continue;
             }
 
+            if (dab.Kind == PaintKind.Light)
+            {
+                opaque[index] = 0;
+                emission[index] = dab.Color;
+                continue;
+            }
+
             opaque[index] = 1;
-            emission[index] = dab.Kind == PaintKind.Light ? dab.Color : default;
+            emission[index] = default;
         }
     }
 

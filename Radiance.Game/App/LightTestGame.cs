@@ -12,8 +12,10 @@ namespace Radiance.App;
 
 /// <summary>
 /// Draw walls and lights. Each light contributes the angle of its cell, and a wall
-/// on the way blocks it. Page Up and Page Down switch scenes. The brush intensity
-/// is chosen before the stroke and stored in the cell both solvers read.
+/// on the way blocks it. Lights do not block. Page Up and Page Down switch scenes.
+/// The brush intensity is chosen before the stroke and stored in the cell both solvers read.
+/// M hangs a light on the pointer. Solve time and frame time stay on the HUD for every scene.
+/// The floor scene draws its tiles under that same field.
 /// </summary>
 public sealed class LightTestGame : GameBase
 {
@@ -29,14 +31,14 @@ public sealed class LightTestGame : GameBase
         new(0.92f, 0.92f, 0.95f),
     ];
 
-    readonly SceneEditor[] _editors = SceneList.CreateEditors();
+    readonly SceneEditor[] _editors = SceneList.CreateEditors(FieldFrame.HalfCells(1280, 720, Margin));
     readonly GpuRayMarch _gpu = new();
     readonly FieldView _view = new();
-    readonly Rgb[] _emission = new Rgb[SceneEditor.Cells * SceneEditor.Cells];
-    readonly byte[] _opaque = new byte[SceneEditor.Cells * SceneEditor.Cells];
-    readonly Rgb[] _fluence = new Rgb[SceneEditor.Cells * SceneEditor.Cells];
     readonly List<SceneEditor.Ink> _preview = [];
 
+    Rgb[] _emission = [];
+    byte[] _opaque = [];
+    Rgb[] _fluence = [];
     LightSolver _solver = LightSolver.Gpu;
     int _scene;
     int _palette;
@@ -44,21 +46,26 @@ public sealed class LightTestGame : GameBase
     PaintKind _tool = PaintKind.Wall;
     int _radius;
     double _solveMs;
-    bool _solved;
+    double _frameMs;
+    bool _pointerLight;
+    bool _gpuPending;
 
     SceneEditor Editor => _editors[_scene];
 
     protected override void OnInitialize()
     {
+        SyncStressGrid();
         _gpu.Load(Context.IsBrowser);
-        Solve();
+        Solve(new Vector2(-1f, -1f));
         Context.Log.Info(
-            $"Radiance ready (browser={Context.IsBrowser}, cells={SceneEditor.Cells}, " +
-            $"solver={SolverName()}, gpu={_gpu.IsReady})");
+            $"Radiance ready (browser={Context.IsBrowser}, cells={Editor.Cells}, " +
+            $"stress={_editors[SceneList.Stress].Cells}, solver={SolverName()}, gpu={_gpu.IsReady} {_gpu.Failure})");
     }
 
     public override void Update(float deltaTime)
     {
+        SyncStressGrid();
+
         if (Raylib.IsKeyPressed(KeyboardKey.Escape))
         {
             Context.Runtime.RequestQuit();
@@ -125,6 +132,12 @@ public sealed class LightTestGame : GameBase
             Cycle(-1);
         }
 
+        if (Raylib.IsKeyPressed(KeyboardKey.M))
+        {
+            _pointerLight = !_pointerLight;
+            Editor.Touch();
+        }
+
         if (Raylib.IsKeyPressed(KeyboardKey.Z))
         {
             Editor.Undo();
@@ -176,9 +189,9 @@ public sealed class LightTestGame : GameBase
             editor.EndStroke();
         }
 
-        if (editor.Dirty)
+        if (editor.Dirty || _pointerLight)
         {
-            Solve();
+            Solve(world);
         }
     }
 
@@ -192,13 +205,13 @@ public sealed class LightTestGame : GameBase
 
         _scene = (_scene + direction + _editors.Length) % _editors.Length;
         Editor.Touch();
-        Context.Log.Info($"scene {SceneList.All[_scene].Name}");
+        Context.Log.Info($"scene {SceneList.All[_scene].Name} {Editor.Cells}");
     }
 
     public override void Draw()
     {
+        _frameMs = Raylib.GetFrameTime() * 1000.0;
         int width = Raylib.GetScreenWidth();
-        int height = Raylib.GetScreenHeight();
         FieldFrame frame = Field();
         PointerMetrics metrics = PointerMetricsForFrame();
         Vector2 backing = metrics.ToBacking(Raylib.GetMousePosition());
@@ -212,7 +225,15 @@ public sealed class LightTestGame : GameBase
         bool modulate = floor?.DrawGround(frame) == true;
         if (UseGpu)
         {
-            _gpu.Draw(frame, modulate);
+            if (_gpuPending)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                _gpu.Render();
+                _solveMs = watch.Elapsed.TotalMilliseconds;
+                _gpuPending = false;
+            }
+
+            _gpu.Blit(frame, modulate);
         }
         else
         {
@@ -246,22 +267,67 @@ public sealed class LightTestGame : GameBase
 
     bool UseGpu => _solver == LightSolver.Gpu && _gpu.IsReady;
 
-    void Solve()
+    void SyncStressGrid()
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        int screenWidth = Raylib.GetScreenWidth();
+        int screenHeight = Raylib.GetScreenHeight();
+        if (screenWidth <= 0 || screenHeight <= 0)
+        {
+            return;
+        }
+
+        int cells = FieldFrame.HalfCells(screenWidth, screenHeight, Margin);
+        if (cells > GpuRayMarch.MaxCells)
+        {
+            cells = GpuRayMarch.MaxCells;
+        }
+
+        _editors[SceneList.Stress].Resize(cells);
+    }
+
+    void Solve(Vector2 world)
+    {
+        int cells = Editor.Cells;
+        EnsureBuffers(cells);
         Editor.Rasterize(_emission, _opaque);
+        if (_pointerLight)
+        {
+            float scale = Math.Clamp(Editor.Intensity, 0f, 1f);
+            PointerLight.Apply(
+                _emission,
+                _opaque,
+                cells,
+                (int)MathF.Floor(world.X),
+                (int)MathF.Floor(world.Y),
+                Editor.LightColor * scale);
+        }
+
         if (UseGpu)
         {
             _gpu.Upload(_emission, _opaque);
+            _gpuPending = true;
         }
         else
         {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             SolidAngle.Solve(_emission, _opaque, _fluence);
+            _solveMs = watch.Elapsed.TotalMilliseconds;
             _view.Upload(_fluence, _opaque, _emission);
+            _gpuPending = false;
+        }
+    }
+
+    void EnsureBuffers(int cells)
+    {
+        int count = cells * cells;
+        if (_emission.Length == count)
+        {
+            return;
         }
 
-        _solved = true;
-        _solveMs = watch.Elapsed.TotalMilliseconds;
+        _emission = new Rgb[count];
+        _opaque = new byte[count];
+        _fluence = new Rgb[count];
     }
 
     string SolverName()
@@ -274,7 +340,7 @@ public sealed class LightTestGame : GameBase
         return _gpu.IsReady ? "gpu angle" : "gpu angle failed";
     }
 
-    FieldFrame Field() => FieldFrame.Fit(Raylib.GetScreenWidth(), Raylib.GetScreenHeight(), SceneEditor.Cells, Margin);
+    FieldFrame Field() => FieldFrame.Fit(Raylib.GetScreenWidth(), Raylib.GetScreenHeight(), Editor.Cells, Margin);
 
     PointerMetrics PointerMetricsForFrame()
     {
@@ -297,7 +363,8 @@ public sealed class LightTestGame : GameBase
     {
         var line = new Color(255, 255, 255, 18);
         float cell = frame.CellSize;
-        for (int i = 0; i <= frame.Cells; i += 8)
+        int step = frame.Cells > 128 ? 16 : 8;
+        for (int i = 0; i <= frame.Cells; i += step)
         {
             float p = i * cell;
             Raylib.DrawLineEx(
@@ -370,11 +437,6 @@ public sealed class LightTestGame : GameBase
     {
         int x = 20;
         int y = 20;
-        if (frame.OriginX > 180f)
-        {
-            x = 20;
-        }
-
         string tool = _tool switch
         {
             PaintKind.Light => "light",
@@ -385,6 +447,7 @@ public sealed class LightTestGame : GameBase
         var body = new Color(168, 172, 190, 255);
         var dim = new Color(110, 114, 134, 255);
         float intensity = _intensityStep / (float)IntensitySteps;
+        string pointer = _pointerLight ? "on" : "off";
         Raylib.DrawText("Radiance", x, y, 28, title);
         Raylib.DrawText($"Tool  {tool}    radius {_radius}", x, y + 40, 18, body);
         Raylib.DrawText("1 wall   2 light   3 erase", x, y + 68, 16, dim);
@@ -397,13 +460,10 @@ public sealed class LightTestGame : GameBase
             ? $"{(int)MathF.Floor(world.X)},{(int)MathF.Floor(world.Y)}"
             : "out";
         Raylib.DrawText($"pointer {backing.X:0},{backing.Y:0}   cell {cell}", x, y + 200, 16, dim);
-        if (_solved)
-        {
-            string timing = UseGpu ? "upload" : "solve";
-            Raylib.DrawText($"{timing} {_solveMs:0.0} ms", x, y + 222, 16, dim);
-        }
-
-        // Keep the help off the field when the window is too narrow for a side column.
+        Raylib.DrawText($"M pointer light  {pointer}", x, y + 222, 16, body);
+        Raylib.DrawText($"solve {_solveMs:0.00} ms", x, y + 248, 18, body);
+        Raylib.DrawText($"frame {_frameMs:0.00} ms", x, y + 272, 18, body);
+        Raylib.DrawText($"{Editor.Cells} cells", x, y + 296, 16, dim);
         _ = screenWidth;
     }
 

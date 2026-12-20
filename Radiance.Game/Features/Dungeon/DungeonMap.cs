@@ -10,7 +10,7 @@ namespace Radiance.Features.Dungeon;
 /// </summary>
 public sealed class DungeonMap
 {
-    public const int SolverCells = SceneEditor.Cells;
+    public const int SolverCells = SceneEditor.DefaultCells;
 
     readonly HashSet<(int X, int Y)> _solid;
     readonly HashSet<(int X, int Y)> _ground;

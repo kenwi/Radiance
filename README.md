@@ -2,10 +2,11 @@
 
 A portable light test. The same game runs in a browser page and in a desktop window.
 Walls and lights are painted into one grid, and both lighting passes read that grid.
-Each light adds the angle of its cell, and a wall on the way blocks it. `G` selects
-the CPU or the GPU pass. Page Up and Page Down switch between the light test and the floor.
-The floor is Dungeon1: its tiles are the ground, and its walls and torches are that scene's own strokes.
-The brush, `-` / `+` intensity and `G` are shared by both scenes.
+Each light adds the angle of its cell, and a wall on the way blocks it. A light does not
+block. `G` selects the CPU or the GPU pass. Page Up and Page Down cycle the light test,
+the floor, and a stress grid at half the field resolution. The floor is Dungeon1: its
+tiles are the ground, and its walls and torches are that scene's own strokes. The HUD
+shows solve time and frame time on every scene.
 
 ## Run
 
@@ -21,10 +22,13 @@ The web host prints a local URL. The desktop host opens a 1280x720 window.
 
 - Drag to paint. `1` wall, `2` light, `3` erase. Right-drag erases.
 - `-` and `+` set the light intensity before the stroke. `Q` cycles the light color. `[` `]` change the brush.
-- `Tab` swaps wall and light. Page Up and Page Down switch scene.
+- `Tab` swaps wall and light. Page Up and Page Down cycle scene.
+- `M` toggles a light that sits on the pointer and uses the current intensity.
 - `Z` undoes the last stroke. `C` clears the field.
 - `G` switches the lighting pass. The test starts on the GPU pass, because the template draws with raylib on the GPU.
+- Solve time and frame time are drawn for whichever pass is running.
 - `F` toggles fullscreen. `Esc` quits.
 
 The square field is letterboxed inside the frame. The pointer is converted from the
 canvas into that field before a stroke is placed, including the web canvas scale.
+The brush, the intensity and both solvers are shared by every scene.
