@@ -32,6 +32,19 @@ public readonly record struct FieldFrame(float OriginX, float OriginY, float Siz
 
     public bool Contains(Vector2 world)
         => world.X >= 0f && world.Y >= 0f && world.X < Cells && world.Y < Cells;
+
+    /// <summary>
+    /// Cell count for one cell per 2x2 pixels of the letterboxed field.
+    /// An odd field rounds to the nearest count, and a tie rounds up.
+    /// </summary>
+    public static int HalfCells(int screenWidth, int screenHeight, float margin)
+    {
+        int inset = (int)MathF.Round(margin * 2f);
+        int innerWidth = Math.Max(1, screenWidth - inset);
+        int innerHeight = Math.Max(1, screenHeight - inset);
+        int field = Math.Min(innerWidth, innerHeight);
+        return Math.Max(1, (field + 1) / 2);
+    }
 }
 
 /// <summary>
