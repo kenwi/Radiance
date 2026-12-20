@@ -1,0 +1,20 @@
+<Project>
+
+  <ItemGroup>
+    <PackageVersion Include="Rayforge.Core" Version="0.1.0-preview.2" />
+    <PackageVersion Include="Rayforge.Web" Version="0.1.0-preview.2" />
+    <PackageVersion Include="Rayforge.Desktop" Version="0.1.0-preview.2" />
+
+    <!-- Must match the Raylib-cs baseline used by Rayforge.Core and the native archive. -->
+    <PackageVersion Include="Raylib-cs" Version="8.1.0" />
+
+    <!-- Blazor WebAssembly host. -->
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.13" />
+
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+</Project>

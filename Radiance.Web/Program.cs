@@ -1,0 +1,23 @@
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+using Radiance.App;
+using Rayforge;
+using Rayforge.Web;
+
+var builder = WebAssemblyHostBuilder.CreateDefault(args);
+builder.RootComponents.Add<Radiance.Web.App>("#app");
+builder.RootComponents.Add<HeadOutlet>("head::after");
+
+// The web host is only configuration. Game rules, assets and rendering belong in Radiance.Game.
+builder.Services.AddRayforge<LightTestGame>(options =>
+{
+    options.Title = "Radiance";
+    options.Width = 1280;
+    options.Height = 720;
+    options.ScaleMode = CanvasScaleMode.Fit;
+    options.AssetMode = AssetMode.Bundled;
+    options.EnableAudio = false;
+    options.RequireUserGesture = false;
+});
+
+await builder.Build().RunAsync();

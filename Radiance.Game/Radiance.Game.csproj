@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Radiance</RootNamespace>
+    <AssemblyName>Radiance.Game</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Rayforge.Core" />
+    <PackageReference Include="Raylib-cs" />
+  </ItemGroup>
+
+</Project>

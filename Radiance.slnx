@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Radiance.Game/Radiance.Game.csproj" />
+  <Project Path="Radiance.Web/Radiance.Web.csproj" />
+  <Project Path="Radiance.Desktop/Radiance.Desktop.csproj" />
+  <Project Path="Radiance.Tests/Radiance.Tests.csproj" />
+</Solution>
