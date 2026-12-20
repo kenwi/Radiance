@@ -1,10 +1,15 @@
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Radiance.App;
+using Radiance.Features.Dungeon;
 using Rayforge;
 using Rayforge.Web;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
+
+// Fill the floor slot before the game is constructed. Its constructor seeds each scene's strokes.
+FloorScene.Install();
+
 builder.RootComponents.Add<Radiance.Web.App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 

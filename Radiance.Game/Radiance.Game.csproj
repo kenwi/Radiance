@@ -10,4 +10,10 @@
     <PackageReference Include="Raylib-cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\Assets\free-2d-top-down-pixel-dungeon-asset-pack\Tiled_files\Dungeon1.tmx">
+      <LogicalName>Radiance.Dungeon1.tmx</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
 </Project>

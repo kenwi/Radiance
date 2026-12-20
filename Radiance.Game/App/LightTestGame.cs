@@ -1,19 +1,24 @@
 using System.Numerics;
+using Radiance.Features.Dungeon;
 using Radiance.Features.Editing;
 using Radiance.Features.Input;
 using Radiance.Features.Lighting;
 using Radiance.Features.Rendering;
+using Radiance.Features.Scenes;
 using Rayforge;
 using Raylib_cs;
 
 namespace Radiance.App;
 
 /// <summary>
-/// Draw walls and lights. The field is a reciprocal cascade: light stops on the first solid pixel.
+/// Draw walls and lights. Each light contributes the angle of its cell, and a wall
+/// on the way blocks it. Page Up and Page Down switch scenes. The brush intensity
+/// is chosen before the stroke and stored in the cell both solvers read.
 /// </summary>
 public sealed class LightTestGame : GameBase
 {
     const float Margin = 16f;
+    const int IntensitySteps = 10;
 
     static readonly Rgb[] Palette =
     [
@@ -24,8 +29,7 @@ public sealed class LightTestGame : GameBase
         new(0.92f, 0.92f, 0.95f),
     ];
 
-    readonly SceneEditor _editor = new();
-    readonly ReciprocalCascade _cascade = new(SceneEditor.Cells);
+    readonly SceneEditor[] _editors = SceneList.CreateEditors();
     readonly GpuRayMarch _gpu = new();
     readonly FieldView _view = new();
     readonly Rgb[] _emission = new Rgb[SceneEditor.Cells * SceneEditor.Cells];
@@ -34,9 +38,15 @@ public sealed class LightTestGame : GameBase
     readonly List<SceneEditor.Ink> _preview = [];
 
     LightSolver _solver = LightSolver.Gpu;
+    int _scene;
     int _palette;
+    int _intensityStep = IntensitySteps;
+    PaintKind _tool = PaintKind.Wall;
+    int _radius;
     double _solveMs;
     bool _solved;
+
+    SceneEditor Editor => _editors[_scene];
 
     protected override void OnInitialize()
     {
@@ -62,55 +72,80 @@ public sealed class LightTestGame : GameBase
 
         if (Raylib.IsKeyPressed(KeyboardKey.One))
         {
-            _editor.Tool = PaintKind.Wall;
+            _tool = PaintKind.Wall;
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.Two))
         {
-            _editor.Tool = PaintKind.Light;
+            _tool = PaintKind.Light;
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.Three))
         {
-            _editor.Tool = PaintKind.Erase;
+            _tool = PaintKind.Erase;
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.Tab))
         {
-            _editor.Tool = _editor.Tool == PaintKind.Wall ? PaintKind.Light : PaintKind.Wall;
+            _tool = _tool == PaintKind.Wall ? PaintKind.Light : PaintKind.Wall;
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.Q))
         {
             _palette = (_palette + 1) % Palette.Length;
-            _editor.LightColor = Palette[_palette];
+        }
+
+        if (Raylib.IsKeyPressed(KeyboardKey.Minus) || Raylib.IsKeyPressed(KeyboardKey.KpSubtract))
+        {
+            _intensityStep = Math.Max(1, _intensityStep - 1);
+        }
+
+        if (Raylib.IsKeyPressed(KeyboardKey.Equal) || Raylib.IsKeyPressed(KeyboardKey.KpAdd))
+        {
+            _intensityStep = Math.Min(IntensitySteps, _intensityStep + 1);
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.LeftBracket))
         {
-            _editor.Radius = Math.Max(0, _editor.Radius - 1);
+            _radius = Math.Max(0, _radius - 1);
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.RightBracket))
         {
-            _editor.Radius = Math.Min(4, _editor.Radius + 1);
+            _radius = Math.Min(4, _radius + 1);
+        }
+
+        if (Raylib.IsKeyPressed(KeyboardKey.PageDown))
+        {
+            Cycle(1);
+        }
+
+        if (Raylib.IsKeyPressed(KeyboardKey.PageUp))
+        {
+            Cycle(-1);
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.Z))
         {
-            _editor.Undo();
+            Editor.Undo();
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.C))
         {
-            _editor.Clear();
+            Editor.Clear();
         }
 
         if (Raylib.IsKeyPressed(KeyboardKey.G))
         {
             _solver = _solver == LightSolver.Gpu ? LightSolver.Cpu : LightSolver.Gpu;
-            _editor.Touch();
+            Editor.Touch();
         }
+
+        SceneEditor editor = Editor;
+        editor.Tool = _tool;
+        editor.Radius = _radius;
+        editor.LightColor = Palette[_palette];
+        editor.Intensity = _intensityStep / (float)IntensitySteps;
 
         PointerMetrics metrics = PointerMetricsForFrame();
         Vector2 backing = metrics.ToBacking(Raylib.GetMousePosition());
@@ -125,28 +160,39 @@ public sealed class LightTestGame : GameBase
 
         if (rightPressed && inside)
         {
-            _editor.BeginStroke(world, PaintKind.Erase);
+            editor.BeginStroke(world, PaintKind.Erase);
         }
         else if (leftPressed && inside)
         {
-            _editor.BeginStroke(world, _editor.Tool);
+            editor.BeginStroke(world, editor.Tool);
         }
 
-        if (_editor.Drawing && (leftDown || rightDown))
+        if (editor.Drawing && (leftDown || rightDown))
         {
-            _editor.ContinueStroke(world);
+            editor.ContinueStroke(world);
         }
-        else if (_editor.Drawing)
+        else if (editor.Drawing)
         {
-            _editor.EndStroke();
+            editor.EndStroke();
         }
 
-        // The CPU cascade is a full-grid pass. While a stroke is in progress, keep the last
-        // solution and draw the wet ink on top. The GPU march only uploads the grid.
-        if (_editor.Dirty && (!_editor.Drawing || UseGpu))
+        if (editor.Dirty)
         {
             Solve();
         }
+    }
+
+    void Cycle(int direction)
+    {
+        SceneEditor current = Editor;
+        if (current.Drawing)
+        {
+            current.EndStroke();
+        }
+
+        _scene = (_scene + direction + _editors.Length) % _editors.Length;
+        Editor.Touch();
+        Context.Log.Info($"scene {SceneList.All[_scene].Name}");
     }
 
     public override void Draw()
@@ -161,14 +207,19 @@ public sealed class LightTestGame : GameBase
         Raylib.BeginDrawing();
         Raylib.ClearBackground(new Color(10, 12, 20, 255));
 
+        // The floor scene draws its tiles under the same field the brush and both solvers use.
+        FloorScene? floor = SceneList.All[_scene] as FloorScene;
+        bool modulate = floor?.DrawGround(frame) == true;
         if (UseGpu)
         {
-            _gpu.Draw(frame);
+            _gpu.Draw(frame, modulate);
         }
         else
         {
-            _view.Draw(frame);
+            _view.Draw(frame, modulate);
         }
+
+        floor?.DrawDetail(frame);
         DrawGrid(frame);
         DrawPreview(frame);
         DrawHover(frame, world);
@@ -180,6 +231,14 @@ public sealed class LightTestGame : GameBase
 
     public override void Dispose()
     {
+        foreach (IScene scene in SceneList.All)
+        {
+            if (scene is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
+
         _gpu.Dispose();
         _view.Dispose();
         base.Dispose();
@@ -190,14 +249,14 @@ public sealed class LightTestGame : GameBase
     void Solve()
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        _editor.Rasterize(_emission, _opaque);
+        Editor.Rasterize(_emission, _opaque);
         if (UseGpu)
         {
             _gpu.Upload(_emission, _opaque);
         }
         else
         {
-            _cascade.Solve(_emission, _opaque, _fluence);
+            SolidAngle.Solve(_emission, _opaque, _fluence);
             _view.Upload(_fluence, _opaque, _emission);
         }
 
@@ -209,10 +268,10 @@ public sealed class LightTestGame : GameBase
     {
         if (_solver == LightSolver.Cpu)
         {
-            return "cpu cascade";
+            return "cpu angle";
         }
 
-        return _gpu.IsReady ? "gpu march" : "gpu march failed";
+        return _gpu.IsReady ? "gpu angle" : "gpu angle failed";
     }
 
     FieldFrame Field() => FieldFrame.Fit(Raylib.GetScreenWidth(), Raylib.GetScreenHeight(), SceneEditor.Cells, Margin);
@@ -261,12 +320,12 @@ public sealed class LightTestGame : GameBase
 
     void DrawPreview(FieldFrame frame)
     {
-        if (!_editor.Drawing)
+        if (!Editor.Drawing)
         {
             return;
         }
 
-        _editor.CopyActive(_preview);
+        Editor.CopyActive(_preview);
         float cell = frame.CellSize;
         foreach (SceneEditor.Ink ink in _preview)
         {
@@ -316,7 +375,7 @@ public sealed class LightTestGame : GameBase
             x = 20;
         }
 
-        string tool = _editor.Tool switch
+        string tool = _tool switch
         {
             PaintKind.Light => "light",
             PaintKind.Erase => "erase",
@@ -325,21 +384,23 @@ public sealed class LightTestGame : GameBase
         var title = new Color(238, 239, 246, 255);
         var body = new Color(168, 172, 190, 255);
         var dim = new Color(110, 114, 134, 255);
+        float intensity = _intensityStep / (float)IntensitySteps;
         Raylib.DrawText("Radiance", x, y, 28, title);
-        Raylib.DrawText($"Tool  {tool}    radius {_editor.Radius}", x, y + 40, 18, body);
+        Raylib.DrawText($"Tool  {tool}    radius {_radius}", x, y + 40, 18, body);
         Raylib.DrawText("1 wall   2 light   3 erase", x, y + 68, 16, dim);
-        Raylib.DrawText("drag    right erase", x, y + 90, 16, dim);
-        Raylib.DrawText("Tab tool   Q color   [ ] size", x, y + 112, 16, dim);
-        Raylib.DrawText("Z undo   C clear   F fullscreen", x, y + 134, 16, dim);
-        Raylib.DrawText($"G solver   {SolverName()}", x, y + 156, 16, body);
+        Raylib.DrawText($"- + intensity {intensity:0.0}", x, y + 90, 16, body);
+        Raylib.DrawText($"PgUp PgDn   {SceneList.All[_scene].Name}", x, y + 112, 16, dim);
+        Raylib.DrawText("Tab tool   Q color   [ ] size", x, y + 134, 16, dim);
+        Raylib.DrawText("Z undo   C clear   F fullscreen", x, y + 156, 16, dim);
+        Raylib.DrawText($"G solver   {SolverName()}", x, y + 178, 16, body);
         string cell = frame.Contains(world)
             ? $"{(int)MathF.Floor(world.X)},{(int)MathF.Floor(world.Y)}"
             : "out";
-        Raylib.DrawText($"pointer {backing.X:0},{backing.Y:0}   cell {cell}", x, y + 180, 16, dim);
+        Raylib.DrawText($"pointer {backing.X:0},{backing.Y:0}   cell {cell}", x, y + 200, 16, dim);
         if (_solved)
         {
             string timing = UseGpu ? "upload" : "solve";
-            Raylib.DrawText($"{timing} {_solveMs:0.0} ms", x, y + 202, 16, dim);
+            Raylib.DrawText($"{timing} {_solveMs:0.0} ms", x, y + 222, 16, dim);
         }
 
         // Keep the help off the field when the window is too narrow for a side column.

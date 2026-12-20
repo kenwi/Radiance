@@ -36,6 +36,9 @@ public sealed class SceneEditor
 
     public Rgb LightColor { get; set; } = new(1f, 0.86f, 0.55f);
 
+    /// <summary>Scale applied to <see cref="LightColor"/> when a light cell is painted. 1 is full.</summary>
+    public float Intensity { get; set; } = 1f;
+
     public bool Drawing => _drawing;
 
     public bool Dirty { get; private set; } = true;
@@ -77,14 +80,18 @@ public sealed class SceneEditor
         float dy = world.Y - _last.Y;
         float distance = MathF.Sqrt(dx * dx + dy * dy);
         int steps = Math.Max(1, (int)MathF.Ceiling(distance * 2f));
+        bool added = false;
         for (int step = 1; step <= steps; step++)
         {
             float t = step / (float)steps;
-            Stamp(new Vector2(_last.X + dx * t, _last.Y + dy * t), _activeKind);
+            added |= Stamp(new Vector2(_last.X + dx * t, _last.Y + dy * t), _activeKind);
         }
 
         _last = world;
-        Dirty = true;
+        if (added)
+        {
+            Dirty = true;
+        }
     }
 
     public void EndStroke()
@@ -134,6 +141,36 @@ public sealed class SceneEditor
         Dirty = true;
     }
 
+    /// <summary>One finished stroke, already in grid cells. Used to seed a scene before anyone paints.</summary>
+    public void AddStroke(IReadOnlyList<(int X, int Y, PaintKind Kind, Rgb Color)> cells)
+    {
+        if (cells.Count == 0)
+        {
+            return;
+        }
+
+        var dabs = new List<Dab>(cells.Count);
+        float scale = Math.Clamp(Intensity, 0f, 1f);
+        foreach ((int x, int y, PaintKind kind, Rgb color) in cells)
+        {
+            if ((uint)x >= Cells || (uint)y >= Cells)
+            {
+                continue;
+            }
+
+            Rgb stored = kind == PaintKind.Light ? color * scale : default;
+            dabs.Add(new Dab(x, y, kind, stored));
+        }
+
+        if (dabs.Count == 0)
+        {
+            return;
+        }
+
+        _history.Add(new Stroke(dabs.ToArray()));
+        Dirty = true;
+    }
+
     public void Rasterize(Span<Rgb> emission, Span<byte> opaque)
     {
         emission.Clear();
@@ -164,11 +201,12 @@ public sealed class SceneEditor
         }
     }
 
-    void Stamp(Vector2 world, PaintKind kind)
+    bool Stamp(Vector2 world, PaintKind kind)
     {
         int x = (int)MathF.Floor(world.X);
         int y = (int)MathF.Floor(world.Y);
         int radius = Radius;
+        bool added = false;
         for (int dy = -radius; dy <= radius; dy++)
         {
             for (int dx = -radius; dx <= radius; dx++)
@@ -178,24 +216,28 @@ public sealed class SceneEditor
                     continue;
                 }
 
-                Put(x + dx, y + dy, kind);
+                added |= Put(x + dx, y + dy, kind);
             }
         }
+
+        return added;
     }
 
-    void Put(int x, int y, PaintKind kind)
+    bool Put(int x, int y, PaintKind kind)
     {
         if ((uint)x >= Cells || (uint)y >= Cells)
         {
-            return;
+            return false;
         }
 
         if (!_covered.Add(y * Cells + x))
         {
-            return;
+            return false;
         }
 
-        Rgb color = kind == PaintKind.Light ? LightColor : default;
+        float scale = Math.Clamp(Intensity, 0f, 1f);
+        Rgb color = kind == PaintKind.Light ? LightColor * scale : default;
         _active.Add(new Dab(x, y, kind, color));
+        return true;
     }
 }
