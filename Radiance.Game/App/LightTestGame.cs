@@ -162,7 +162,8 @@ public sealed class LightTestGame : GameBase
             bool control = Raylib.IsKeyDown(KeyboardKey.LeftControl) || Raylib.IsKeyDown(KeyboardKey.RightControl);
             if (control)
             {
-                LightResolution.SetHalf(Editor.Cells);
+                int half = FieldFrame.HalfCells(Raylib.GetScreenWidth(), Raylib.GetScreenHeight(), Margin);
+                LightResolution.Set(half);
             }
             else
             {

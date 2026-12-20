@@ -1,7 +1,8 @@
 namespace Radiance.Features.Lighting;
 
 /// <summary>
-/// The light grid starts at the 64 texture and doubles up to 2048.
+/// The light grid starts at 64 and doubles up to 2048.
+/// Ctrl+R sets it to half the window, which is 344 cells on the 1280 by 720 hosts.
 /// The texture stays on its own grid. The light result is stretched over that same field.
 /// A wall fills every light cell of the texture pixel it sits on, so it gets thicker as the light grid grows.
 /// </summary>
@@ -51,8 +52,18 @@ public static class LightResolution
         _cells = Steps[^1];
     }
 
-    /// <summary>Light grid at half the texture grid. A light cell then covers a 2 by 2 block of texture pixels.</summary>
-    public static void SetHalf(int gameCells) => _cells = Math.Max(1, Math.Max(1, gameCells) / 2);
+    /// <summary>
+    /// Set the light grid directly. The game uses this for half the window: one light cell per 2 by 2 framebuffer pixels.
+    /// </summary>
+    public static void Set(int cells)
+    {
+        if (cells > GpuRayMarch.MaxCells)
+        {
+            cells = GpuRayMarch.MaxCells;
+        }
+
+        _cells = Math.Max(1, cells);
+    }
 
     public static void Reset() => _cells = Steps[0];
 
