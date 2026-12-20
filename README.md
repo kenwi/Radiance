@@ -24,9 +24,7 @@ The published web host is deployed from `main` to GitHub Pages:
 
 https://kenwi.github.io/Radiance/
 
-Pages is not serving that URL yet. This repository is private, and the current GitHub plan does not include Pages for private repositories. Make the repository public, or use a plan that includes Pages for private repositories, then set Settings, Pages, Build and deployment, Source to GitHub Actions. The next push to `main` publishes the site at the URL above.
-
-Pull requests and pushes to `main` restore the solution, build it, run `dotnet test`, and publish `Radiance.Web`.
+Pull requests and pushes to `main` restore the solution, build it, run `dotnet test`, and publish `Radiance.Web`. A push to `main` deploys that site to the URL above.
 
 ## Drawing
 
