@@ -9,18 +9,52 @@ public static class LightResolution
 {
     public static readonly int[] Steps = [64, 128, 256, 512, 1024, 2048];
 
-    public static int Index { get; private set; }
+    static int _cells = Steps[0];
 
-    public static int Cells => Steps[Index];
+    public static int Cells => _cells;
 
     public static void Cycle(int direction = 1)
     {
         int count = Steps.Length;
         int step = direction < 0 ? -1 : 1;
-        Index = (Index + step + count) % count;
+        int index = System.Array.IndexOf(Steps, _cells);
+        if (index >= 0)
+        {
+            _cells = Steps[(index + step + count) % count];
+            return;
+        }
+
+        if (step > 0)
+        {
+            foreach (int size in Steps)
+            {
+                if (size > _cells)
+                {
+                    _cells = size;
+                    return;
+                }
+            }
+
+            _cells = Steps[0];
+            return;
+        }
+
+        for (int i = count - 1; i >= 0; i--)
+        {
+            if (Steps[i] < _cells)
+            {
+                _cells = Steps[i];
+                return;
+            }
+        }
+
+        _cells = Steps[^1];
     }
 
-    public static void Reset() => Index = 0;
+    /// <summary>Light grid at half the texture grid. A light cell then covers a 2 by 2 block of texture pixels.</summary>
+    public static void SetHalf(int gameCells) => _cells = Math.Max(1, Math.Max(1, gameCells) / 2);
+
+    public static void Reset() => _cells = Steps[0];
 
     /// <summary>
     /// Copy the texture grid onto the light grid. A finer light grid repeats each texture cell

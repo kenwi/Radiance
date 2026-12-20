@@ -159,8 +159,17 @@ public sealed class LightTestGame : GameBase
 
         if (Raylib.IsKeyPressed(KeyboardKey.R))
         {
-            bool reverse = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);
-            LightResolution.Cycle(reverse ? -1 : 1);
+            bool control = Raylib.IsKeyDown(KeyboardKey.LeftControl) || Raylib.IsKeyDown(KeyboardKey.RightControl);
+            if (control)
+            {
+                LightResolution.SetHalf(Editor.Cells);
+            }
+            else
+            {
+                bool reverse = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);
+                LightResolution.Cycle(reverse ? -1 : 1);
+            }
+
             Editor.Touch();
         }
 
@@ -490,7 +499,7 @@ public sealed class LightTestGame : GameBase
         Raylib.DrawText($"M pointer light  {pointer}", x, y + 222, 16, body);
         Raylib.DrawText($"solve {_solveMs:0.00} ms", x, y + 248, 18, body);
         Raylib.DrawText($"frame {_frameMs:0.00} ms", x, y + 272, 18, body);
-        Raylib.DrawText($"R light {LightResolution.Cells}   Shift+R back   {Editor.Cells} texture", x, y + 296, 16, dim);
+        Raylib.DrawText($"R light {LightResolution.Cells}   Shift+R back   Ctrl+R half   {Editor.Cells} texture", x, y + 296, 16, dim);
         _ = screenWidth;
     }
 

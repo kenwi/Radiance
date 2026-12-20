@@ -157,6 +157,13 @@ public class LightToolsTests
             Assert.Equal(2048, LightResolution.Cells);
             LightResolution.Cycle(-1);
             Assert.Equal(1024, LightResolution.Cells);
+            LightResolution.SetHalf(64);
+            Assert.Equal(32, LightResolution.Cells);
+            LightResolution.Cycle(1);
+            Assert.Equal(64, LightResolution.Cells);
+            LightResolution.SetHalf(64);
+            LightResolution.Cycle(-1);
+            Assert.Equal(2048, LightResolution.Cells);
             Assert.Equal(2048, GpuRayMarch.MaxCells);
         }
         finally
