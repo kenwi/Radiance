@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Numerics;
 using Radiance.Features.Dungeon;
 using Radiance.Features.Editing;
@@ -61,6 +62,20 @@ public class FloorSceneTests
         Assert.NotEqual(
             FloorTiles.At(FloorTiles.Block(0, span), 0, fills),
             FloorTiles.At(FloorTiles.Block(span, span), 0, fills));
+
+        Assert.False(FloorTiles.IsDark(137.75f, 137.75f));
+        Assert.False(FloorTiles.IsDark(130f, 137.75f));
+        Assert.True(FloorTiles.IsDark(100.33f, 137.75f));
+
+        var luma = new Dictionary<int, float[]>
+        {
+            [515] = Enumerable.Repeat(137.75f, 16 * 16).ToArray(),
+            [605] = Enumerable.Repeat(137.75f, 16 * 16).ToArray(),
+        };
+        luma[605][2 * 16 + 7] = 100.33f;
+        var walls = new List<(int X, int Y)>();
+        FloorTiles.CollectWalls(32, 16, 16, [515, 605], luma, 137.75f, walls);
+        Assert.Equal([(23, 2), (7, 18)], walls);
     }
 
     [Fact]
@@ -84,8 +99,22 @@ public class FloorSceneTests
         {
             SceneEditor[] editors = SceneList.CreateEditors();
             SceneEditor floor = editors[SceneList.Floor];
-            Assert.Equal(0, floor.StrokeCount);
+            Assert.Equal(1, floor.StrokeCount);
             Assert.Equal(SceneEditor.DefaultCells, floor.Cells);
+            var emission = new Rgb[SceneEditor.DefaultCells * SceneEditor.DefaultCells];
+            var opaque = new byte[emission.Length];
+            floor.Rasterize(emission, opaque);
+            int crack = 23 * SceneEditor.DefaultCells + 2;
+            int stone = 2 * SceneEditor.DefaultCells + 3;
+            Assert.Equal(1, opaque[crack]);
+            Assert.Equal(0, opaque[stone]);
+            int wallCount = 0;
+            for (int i = 0; i < opaque.Length; i++)
+            {
+                wallCount += opaque[i];
+            }
+
+            Assert.Equal(432, wallCount);
             Assert.Equal("dungeon", SceneList.All[SceneList.Dungeon].Name);
 
             floor.LightColor = new Rgb(1f, 0.5f, 0f);
@@ -93,15 +122,13 @@ public class FloorSceneTests
             floor.BeginStroke(new Vector2(2.2f, 3.2f), PaintKind.Light);
             floor.EndStroke();
 
-            var emission = new Rgb[SceneEditor.DefaultCells * SceneEditor.DefaultCells];
-            var opaque = new byte[emission.Length];
             floor.Rasterize(emission, opaque);
-            int index = 2 * SceneEditor.DefaultCells + 3;
-            Assert.InRange(emission[index].R, 0.4f - 1e-4f, 0.4f + 1e-4f);
-            Assert.InRange(emission[index].G, 0.2f - 1e-4f, 0.2f + 1e-4f);
-            Assert.Equal(0f, emission[index].B);
-            Assert.Equal(0, opaque[index]);
-            Assert.Equal(1, floor.StrokeCount);
+            Assert.InRange(emission[stone].R, 0.4f - 1e-4f, 0.4f + 1e-4f);
+            Assert.InRange(emission[stone].G, 0.2f - 1e-4f, 0.2f + 1e-4f);
+            Assert.Equal(0f, emission[stone].B);
+            Assert.Equal(0, opaque[stone]);
+            Assert.Equal(1, opaque[crack]);
+            Assert.Equal(2, floor.StrokeCount);
         }
         finally
         {

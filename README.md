@@ -7,7 +7,8 @@ block. `G` selects the CPU or the GPU pass. Page Up and Page Down cycle the ligh
 the dungeon, the floor, and a stress grid at half the field resolution. The dungeon is
 Dungeon1: its tiles are the ground, and its walls and torches are that scene's own strokes.
 The floor is only the plain floor tiles. Each pixel of a 16 by 16 tile is one
-lighting cell, and neighboring tiles alternate across the whole field. The HUD
+lighting cell. Pixels darker than that floor are walls, and neighboring tiles
+alternate across the whole field. The HUD
 shows solve time and frame time on every scene.
 
 ## Run

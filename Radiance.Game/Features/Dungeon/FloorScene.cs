@@ -1,6 +1,7 @@
 using System.Numerics;
 using Radiance.Features.Editing;
 using Radiance.Features.Input;
+using Radiance.Features.Lighting;
 using Radiance.Features.Scenes;
 using Raylib_cs;
 
@@ -8,7 +9,8 @@ namespace Radiance.Features.Dungeon;
 
 /// <summary>
 /// A field of floor tiles only. Each pixel of a 16 by 16 tile is one lighting cell.
-/// Walls, water and props stay on <see cref="DungeonScene"/>.
+/// After the tiles are placed, pixels darker than the plain floor become walls.
+/// Water and props stay on <see cref="DungeonScene"/>.
 /// The brush, the intensity, both solvers, the metrics and the pointer light stay on the game.
 /// </summary>
 public sealed class FloorScene : IScene, ITileGround, IDisposable
@@ -20,6 +22,7 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
     public const int CellsPerTile = 16;
 
     readonly DungeonMap _map;
+    Layout? _layout;
     Texture2D _ground;
     int _sheetWidth;
     int _sheetHeight;
@@ -45,6 +48,33 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
 
     public void Seed(SceneEditor editor)
     {
+        Layout? layout = LayoutOf();
+        if (layout == null)
+        {
+            return;
+        }
+
+        var walls = new List<(int X, int Y)>();
+        FloorTiles.CollectWalls(
+            editor.Cells,
+            layout.TileWidth,
+            layout.TileHeight,
+            layout.Fills,
+            layout.Luma,
+            layout.PrimaryLuma,
+            walls);
+        if (walls.Count == 0)
+        {
+            return;
+        }
+
+        var stroke = new List<(int X, int Y, PaintKind Kind, Rgb Color)>(walls.Count);
+        foreach ((int x, int y) in walls)
+        {
+            stroke.Add((x, y, PaintKind.Wall, default));
+        }
+
+        editor.AddStroke(stroke);
     }
 
     public bool DrawGround(FieldFrame frame)
@@ -81,13 +111,14 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
             return;
         }
 
-        if (!_map.TrySheet(_map.PrimaryFloorGid, out DungeonMap.Sheet sheet))
+        Layout? layout = LayoutOf();
+        if (layout == null)
         {
             _baked = true;
             return;
         }
 
-        Image image = Raylib.LoadImage($"{DungeonScene.ImageDirectory}/{sheet.Image}");
+        Image image = LoadSheet(layout.ImageFile);
         try
         {
             if (!Raylib.IsImageValid(image))
@@ -95,41 +126,10 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
                 return;
             }
 
-            var samples = new List<FloorTile>(sheet.TileCount);
-            float primaryLuma = 0f;
-            bool foundPrimary = false;
-            for (int local = 0; local < sheet.TileCount; local++)
-            {
-                int gid = sheet.FirstGid + local;
-                int sx = local % sheet.Columns * sheet.TileWidth;
-                int sy = local / sheet.Columns * sheet.TileHeight;
-                if (!TryMeasure(image, sx, sy, sheet.TileWidth, sheet.TileHeight, gid, out FloorTile tile))
-                {
-                    continue;
-                }
-
-                samples.Add(tile);
-                if (gid == _map.PrimaryFloorGid)
-                {
-                    primaryLuma = tile.MeanLuma;
-                    foundPrimary = true;
-                }
-            }
-
-            if (!foundPrimary)
-            {
-                return;
-            }
-
-            int[] fills = FloorTiles.Fills(samples.ToArray(), primaryLuma);
-            if (fills.Length == 0)
-            {
-                return;
-            }
-
+            int[] fills = layout.Fills;
+            int tileWidth = layout.TileWidth;
+            int tileHeight = layout.TileHeight;
             int cells = SceneEditor.DefaultCells;
-            int tileWidth = Math.Max(1, sheet.TileWidth);
-            int tileHeight = Math.Max(1, sheet.TileHeight);
             int tilesX = Math.Max(1, cells / tileWidth);
             int tilesY = Math.Max(1, cells / tileHeight);
             _sheetWidth = tilesX * tileWidth;
@@ -140,9 +140,9 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
                 for (int x = 0; x < tilesX; x++)
                 {
                     int gid = FloorTiles.At(x, y, fills);
-                    int local = gid - sheet.FirstGid;
-                    int sx = local % sheet.Columns * tileWidth;
-                    int sy = local / sheet.Columns * tileHeight;
+                    int local = gid - layout.FirstGid;
+                    int sx = local % layout.Columns * tileWidth;
+                    int sy = local / layout.Columns * tileHeight;
                     Raylib.ImageDraw(
                         ref ground,
                         image,
@@ -168,9 +168,131 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
         }
     }
 
-    static bool TryMeasure(Image image, int sx, int sy, int tw, int th, int gid, out FloorTile tile)
+    Layout? LayoutOf()
+    {
+        if (_layout != null)
+        {
+            return _layout;
+        }
+
+        if (!_map.TrySheet(_map.PrimaryFloorGid, out DungeonMap.Sheet sheet))
+        {
+            return null;
+        }
+
+        Image image = LoadSheet(sheet.Image);
+        try
+        {
+            if (!Raylib.IsImageValid(image))
+            {
+                return null;
+            }
+
+            var samples = new List<FloorTile>(sheet.TileCount);
+            var luma = new Dictionary<int, float[]>();
+            float primaryLuma = 0f;
+            bool foundPrimary = false;
+            for (int local = 0; local < sheet.TileCount; local++)
+            {
+                int gid = sheet.FirstGid + local;
+                int sx = local % sheet.Columns * sheet.TileWidth;
+                int sy = local / sheet.Columns * sheet.TileHeight;
+                if (!TryMeasure(image, sx, sy, sheet.TileWidth, sheet.TileHeight, gid, out FloorTile tile, out float[] pixels))
+                {
+                    continue;
+                }
+
+                samples.Add(tile);
+                luma[gid] = pixels;
+                if (gid == _map.PrimaryFloorGid)
+                {
+                    primaryLuma = tile.MeanLuma;
+                    foundPrimary = true;
+                }
+            }
+
+            if (!foundPrimary)
+            {
+                return null;
+            }
+
+            int[] fills = FloorTiles.Fills(samples.ToArray(), primaryLuma);
+            if (fills.Length == 0)
+            {
+                return null;
+            }
+
+            _layout = new Layout(
+                sheet.Image,
+                sheet.FirstGid,
+                sheet.Columns,
+                Math.Max(1, sheet.TileWidth),
+                Math.Max(1, sheet.TileHeight),
+                primaryLuma,
+                fills,
+                luma);
+            return _layout;
+        }
+        finally
+        {
+            if (Raylib.IsImageValid(image))
+            {
+                Raylib.UnloadImage(image);
+            }
+        }
+    }
+
+    static Image LoadSheet(string file)
+    {
+        Image image = Raylib.LoadImage($"{DungeonScene.ImageDirectory}/{file}");
+        if (Raylib.IsImageValid(image))
+        {
+            return image;
+        }
+
+        string? found = FindImage(file);
+        if (found == null)
+        {
+            return image;
+        }
+
+        return Raylib.LoadImage(found);
+    }
+
+    static string? FindImage(string file)
+    {
+        string besideApp = Path.Combine(
+            AppContext.BaseDirectory,
+            "assets",
+            "free-2d-top-down-pixel-dungeon-asset-pack",
+            "Tiled_files",
+            file);
+        if (File.Exists(besideApp))
+        {
+            return besideApp;
+        }
+
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+        {
+            string candidate = Path.Combine(
+                dir.FullName,
+                "Assets",
+                "free-2d-top-down-pixel-dungeon-asset-pack",
+                "Tiled_files",
+                file);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    static bool TryMeasure(Image image, int sx, int sy, int tw, int th, int gid, out FloorTile tile, out float[] luma)
     {
         tile = default;
+        luma = [];
         if (sx < 0 || sy < 0 || sx + tw > image.Width || sy + th > image.Height || tw <= 0 || th <= 0)
         {
             return false;
@@ -178,7 +300,7 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
 
         int n = tw * th;
         double sum = 0;
-        var luma = new float[n];
+        luma = new float[n];
         float edgeMin = float.MaxValue;
         float edgeMax = float.MinValue;
         int index = 0;
@@ -213,5 +335,32 @@ public sealed class FloorScene : IScene, ITileGround, IDisposable
 
         tile = new FloorTile(gid, mean, MathF.Sqrt((float)(variance / n)), edgeMin, edgeMax);
         return true;
+    }
+
+    sealed class Layout(
+        string imageFile,
+        int firstGid,
+        int columns,
+        int tileWidth,
+        int tileHeight,
+        float primaryLuma,
+        int[] fills,
+        Dictionary<int, float[]> luma)
+    {
+        public string ImageFile { get; } = imageFile;
+
+        public int FirstGid { get; } = firstGid;
+
+        public int Columns { get; } = columns;
+
+        public int TileWidth { get; } = tileWidth;
+
+        public int TileHeight { get; } = tileHeight;
+
+        public float PrimaryLuma { get; } = primaryLuma;
+
+        public int[] Fills { get; } = fills;
+
+        public Dictionary<int, float[]> Luma { get; } = luma;
     }
 }

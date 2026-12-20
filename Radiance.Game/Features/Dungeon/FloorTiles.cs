@@ -44,6 +44,63 @@ public static class FloorTiles
     public static int Block(int cell, int cellsPerTile)
         => cellsPerTile <= 1 ? cell : cell / cellsPerTile;
 
+    /// <summary>
+    /// A pixel darker than the plain floor, outside the floor's luma window, is a crack.
+    /// Those cells become walls after the tiles are placed.
+    /// </summary>
+    public static bool IsDark(float luma, float floorLuma)
+        => floorLuma - luma > FloorVariation.LumaWindow;
+
+    /// <summary>
+    /// Cells whose placed tile pixel is dark. One tile pixel is one cell.
+    /// <paramref name="lumaByGid"/> is row-major, <c>tileWidth</c> by <c>tileHeight</c>.
+    /// </summary>
+    public static void CollectWalls(
+        int cells,
+        int tileWidth,
+        int tileHeight,
+        ReadOnlySpan<int> fills,
+        IReadOnlyDictionary<int, float[]> lumaByGid,
+        float floorLuma,
+        List<(int X, int Y)> walls)
+    {
+        if (tileWidth <= 0 || tileHeight <= 0 || fills.Length == 0 || cells <= 0)
+        {
+            return;
+        }
+
+        int tilesX = Math.Max(1, cells / tileWidth);
+        int tilesY = Math.Max(1, cells / tileHeight);
+        int width = Math.Min(cells, tilesX * tileWidth);
+        int height = Math.Min(cells, tilesY * tileHeight);
+        for (int y = 0; y < height; y++)
+        {
+            int tileY = y / tileHeight;
+            int pixelY = y % tileHeight;
+            for (int x = 0; x < width; x++)
+            {
+                int tileX = x / tileWidth;
+                int pixelX = x % tileWidth;
+                int gid = At(tileX, tileY, fills);
+                if (!lumaByGid.TryGetValue(gid, out float[]? luma))
+                {
+                    continue;
+                }
+
+                int index = pixelY * tileWidth + pixelX;
+                if ((uint)index >= (uint)luma.Length)
+                {
+                    continue;
+                }
+
+                if (IsDark(luma[index], floorLuma))
+                {
+                    walls.Add((x, y));
+                }
+            }
+        }
+    }
+
     /// <summary>Diagonal cycle, so neighbors differ whenever more than one fill is kept.</summary>
     public static int At(int x, int y, ReadOnlySpan<int> fills)
     {
